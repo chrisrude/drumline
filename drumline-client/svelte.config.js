@@ -1,5 +1,5 @@
 import adapter from '@sveltejs/adapter-static';
-import sveltePreprocess from 'svelte-preprocess';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
@@ -13,7 +13,11 @@ const config = {
             // strict: true
         })
     },
-    preprocess: sveltePreprocess()
+    compilerOptions: {
+        // silenced on purpose (see CLAUDE.md): this was `unused-export-let` before Svelte 5
+        warningFilter: (warning) => warning.code !== 'export_let_unused'
+    },
+    preprocess: vitePreprocess()
 };
 
 export default config;

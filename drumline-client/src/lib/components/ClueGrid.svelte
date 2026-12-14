@@ -497,11 +497,11 @@
                         class="letter center-cell"
                         class:selected={cursorLocation[0] === i && cursorLocation[1] === j}
                         class:hasCursor={gameState && hasCursor(i, j)}
-                    />
+                    ></div>
                 {:else}
                     <!-- this is ok because the keyboard events are handled higher up -->
-                    <!-- svelte-ignore a11y-click-events-have-key-events -->
-                    <!-- svelte-ignore a11y-no-static-element-interactions -->
+                    <!-- svelte-ignore a11y_click_events_have_key_events -->
+                    <!-- svelte-ignore a11y_no_static_element_interactions -->
                     <div
                         class="letter {getCellClass(i, j)}"
                         class:selected={cursorLocation[0] === i && cursorLocation[1] === j}

@@ -70,7 +70,7 @@
             </div>
 
             <div class="puzzle-entry-input">
-                <textarea bind:value={inputText} rows="20" />
+                <textarea bind:value={inputText} rows="20"></textarea>
                 <button class="big-button" on:click={parse_puzzle} disabled={!validInput}
                     >🥁🥁🥁 let's play 🥁🥁🥁</button
                 >

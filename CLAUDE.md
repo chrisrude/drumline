@@ -13,47 +13,53 @@ It is three separate npm packages in one repo. It is **not** an npm workspace.
 | ----------------- | ---------------------------------------------------------- | ------------------------------------------------- |
 | `drumline-lib`    | Shared TypeScript: puzzle parsing, grid geometry, game state, actions | Consumed by the other two via `file:../drumline-lib` |
 | `drumline-server` | Express REST + `ws` WebSocket relay, Redis storage         | Railway (`railway.toml`, root `package.json`)     |
-| `drumline-client` | SvelteKit 1 / Svelte 4 static SPA                          | GitHub Pages at drumline.rudesoftware.net (`.github/workflows/pages.yml`, `static/CNAME`) |
+| `drumline-client` | SvelteKit 2 / Svelte 5 static SPA (legacy, non-runes syntax) | GitHub Pages at drumline.rudesoftware.net (`.github/workflows/pages.yml`, `static/CNAME`) |
 
 The root `package.json` exists only for Railway: `postinstall` installs lib and server,
 `build` builds both, `start` runs `drumline-server/dist/index.mjs`.
 
 ## Toolchain and gotchas
 
-- Node is pinned to 18.12.1 (`.nvmrc`, `engines` in root and server, `engine-strict=true`
-  in `.npmrc`). On a newer Node run `npm install --engine-strict=false` inside each package.
-- npm 9+ **copies** `file:` dependencies instead of symlinking them, and rewrites the
-  lockfiles. Do not commit that lockfile churn. If the client or server sees a stale lib,
-  relink it:
-  `rm -rf node_modules/@chrisrude/drumline-lib && ln -s ../../../drumline-lib node_modules/@chrisrude/drumline-lib`
-  and delete `node_modules/.vite` in the client.
+- Node 22 (`.nvmrc`; `engines` is `node >=22`, `npm >=10`; `engine-strict=true` in the
+  root `.npmrc`). Use the npm that ships with Node 22 (npm 10). In the agent VM,
+  `/usr/bin/node` is 22 but `/usr/bin/npm` is Debian's npm 9.2: run npm through mise
+  instead, e.g. `mise exec node@22 -- npm ci`.
+- npm 10 **symlinks** `file:` dependencies, so `node_modules/@chrisrude/drumline-lib` in the
+  server and client is a link to `../drumline-lib`. npm 9.0–9.3 copied them instead and
+  rewrote the lockfiles; if you see a copied lib, reinstall with npm 10 and delete
+  `node_modules/.vite` in the client.
 - `@chrisrude/drumline-lib` is not published to npm. Both consumers depend on
   `file:../drumline-lib` and import from `dist/`, so **build the lib first** after any lib change:
   `cd drumline-lib && npm run build`.
 - Import only from the package root `@chrisrude/drumline-lib`. Deep imports like
   `@chrisrude/drumline-lib/lib/...` break the client build. If something is needed, export it
   from `drumline-lib/index.ts`.
-- Prettier: 4 spaces, single quotes, no trailing commas, width 100. The client is on
-  Prettier 2 with `prettier-plugin-svelte` (`--plugin-search-dir .`); lib and server are on
-  Prettier 3. Run `npm run format` in the package you touched.
+- Prettier: 4 spaces, single quotes, no trailing commas, width 100. All three packages are
+  on Prettier 3.10; the client adds `prettier-plugin-svelte` 3. Run `npm run format` in the
+  package you touched.
 - ESLint configs extend only `plugin:@typescript-eslint/recommended`, not `eslint:recommended`,
   so rules like `no-case-declarations` are off. Fall-through `switch` cases are used on purpose.
 
 ## Verify a change
 
-Run in this order. All of it is green as of the last review.
+Run in this order. All of it is green as of December 2026 (Node 22.24, npm 10.9).
 
 ```sh
-cd drumline-lib    && npm run lint && npx tsc --noEmit && npx vitest run && npm run build
+cd drumline-lib    && npm run lint && npx tsc --noEmit && npm test && npm run build
 cd drumline-server && npm run lint && npx tsc --noEmit && npm run build
-cd drumline-client && npm run lint && npm run check && npm run build
+cd drumline-client && npm run lint && npm run check && npm run build && npx playwright test
 ```
 
+The Playwright test needs a browser once: `npx playwright install chromium`.
+
 - Only automated tests: `drumline-lib/lib/puzzle.test.js` (vitest) and one Playwright
-  smoke test in `drumline-client/tests/test.js` (needs `npm run build && npm run preview`).
-  `drumline-client/tests/*.input` are sample puzzle texts, not used by automated tests.
-- No CI runs lint or tests. The Pages workflow only builds the client on pushes to `main`
-  that touch `drumline-lib/**` or `drumline-client/**`.
+  smoke test in `drumline-client/tests/test.js` (its config runs `npm run build && npm run
+  preview` itself). `drumline-client/tests/*.input` are sample puzzle texts, not used by
+  automated tests; only `puzzle-1.input` parses.
+- The client's Svelte components use Svelte 4 syntax (`export let`, `$:`, `on:click`),
+  compiled by Svelte 5 in legacy mode. `svelte-spa-router` is held at 4.x: 5.x needs runes.
+- No CI runs lint or tests. The Pages workflow only builds the client (installing just lib
+  and client) on pushes to `main` that touch `drumline-lib/**` or `drumline-client/**`.
 - The server needs a Redis at `REDIS_URL` (default `redis://localhost:6379`) to start.
   `npm run dev` in the server runs rollup watch plus `node --watch`.
 - Client dev: `npm run dev` (Vite on 5173). In dev it talks to `localhost:8080`; in prod
@@ -107,4 +113,6 @@ cd drumline-client && npm run lint && npm run check && npm run build
   `isDragging = false; isDragging = true`. They exist only to force Svelte re-renders after
   in-place mutation of `GameState`. Do not "simplify" them away without replacing the
   reactivity they provide.
-- `vite.config.js` silences the `unused-export-let` Svelte warning on purpose.
+- `svelte.config.js` silences the `export_let_unused` Svelte warning on purpose
+  (`compilerOptions.warningFilter`). Keep Svelte options there: options passed to
+  `sveltekit()` in `vite.config.js` make it ignore `svelte.config.js`.

@@ -1,5 +1,6 @@
 :root {
-    --font-body: 'avenir next', avenir, 'Nunito', 'helvetica neue', 'Helvetica', 'arial', sans-serif;
+    --font-body:
+        'avenir next', avenir, 'Nunito', 'helvetica neue', 'Helvetica', 'arial', sans-serif;
     --font-mono: 'Fira Mono', monospace;
     --font-header: var(--font-body);
     --color-bg-0: rgb(202, 216, 228);
@@ -36,7 +37,8 @@ body {
     background-attachment: fixed;
     background-color: var(--color-bg-1);
     background-size: 100vw 100vh;
-    background-image: radial-gradient(
+    background-image:
+        radial-gradient(
             50% 50% at 25% 50%,
             rgba(100, 142, 210, 0.75) 0%,
             rgba(255, 255, 255, 0) 100%

@@ -17,7 +17,7 @@ const puzzle_store_key = (puzzle_id: string): string => PUZZLE_STORE_PREFIX + pu
 
 const getCachedPuzzle = (puzzle_id: string): Puzzle | null => {
     const storedString = browser
-        ? window.localStorage.getItem(puzzle_store_key(puzzle_id)) ?? null
+        ? (window.localStorage.getItem(puzzle_store_key(puzzle_id)) ?? null)
         : null;
     if (!storedString) {
         return null;
@@ -34,7 +34,7 @@ const initStoredPuzzleList: StartStopNotifier<PuzzleListInfo[]> = (
     set: (value: PuzzleListInfo[]) => void
 ) => {
     // set the value to what's in local storage
-    const storedList = browser ? window.localStorage.getItem(RECENT_PUZZLE_LIST) ?? null : null;
+    const storedList = browser ? (window.localStorage.getItem(RECENT_PUZZLE_LIST) ?? null) : null;
     if (storedList) {
         set(JSON.parse(storedList));
     }

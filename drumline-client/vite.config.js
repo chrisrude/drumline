@@ -1,18 +1,9 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 
+// Svelte compiler options, including the warning filter, live in svelte.config.js.
 export default defineConfig({
-    plugins: [
-        sveltekit({
-            onwarn(warning, defaultHandler) {
-                // don't warn on <marquee> elements, cos they're cool
-                if (warning.code === 'unused-export-let') return;
-
-                // handle all other warnings normally
-                defaultHandler(warning);
-            }
-        })
-    ],
+    plugins: [sveltekit()],
     test: {
         include: ['src/**/*.{test,spec}.{js,ts}']
     }

@@ -2,6 +2,8 @@
 node_modules
 build
 .svelte-kit
+test-results
+playwright-report
 package
 .env
 .env.*

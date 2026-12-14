@@ -45,8 +45,8 @@
         {/if}
         {#each clueLists as clueList, idx}
             <!-- TODO: fix headings, marking clues as done -->
-            <!-- svelte-ignore a11y-no-static-element-interactions -->
-            <!-- svelte-ignore a11y-click-events-have-key-events -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
                 class="clues-groups-group"
                 class:highlightClue={highlightIdx === idx}
@@ -87,7 +87,8 @@
         );
         border-radius: 10px;
         max-width: 25vw;
-        box-shadow: -2px -2px 20px 10px rgba(var(--color-theme-1-rgb), 0.1),
+        box-shadow:
+            -2px -2px 20px 10px rgba(var(--color-theme-1-rgb), 0.1),
             2px 2px 20px 10px rgba(var(--color-theme-2-rgb), 0.1);
     }
 

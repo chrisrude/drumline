@@ -12,3 +12,5 @@ drumline-server/dist
 .output
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+drumline-client/test-results
+drumline-client/playwright-report

@@ -31,12 +31,16 @@ jobs:
             - uses: actions/setup-node@v4
               with:
                 node-version-file: '.nvmrc'
-                cache-dependency-path: './package-lock.json'
+                cache-dependency-path: |
+                    drumline-lib/package-lock.json
+                    drumline-client/package-lock.json
                 cache: 'npm'
+            # the client only needs the lib (not the server, which the root
+            # package's postinstall would also install)
             - run: npm ci
-              working-directory: ./
+              working-directory: ./drumline-lib
             - run: npm run build
-              working-directory: ./
+              working-directory: ./drumline-lib
             - run: npm ci
               working-directory: ./drumline-client
             - run: npm run build

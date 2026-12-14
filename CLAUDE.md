@@ -17,6 +17,8 @@ It is three separate npm packages in one repo. It is **not** an npm workspace.
 
 The root `package.json` exists only for Railway: `postinstall` installs lib and server,
 `build` builds both, `start` runs `drumline-server/dist/index.mjs`.
+Railway is down and being dropped: the server is moving to a Cloudflare Worker with Durable
+Objects, which will also serve the client. See `HOSTING.md` for the plan and its dev setup.
 
 ## Toolchain and gotchas
 

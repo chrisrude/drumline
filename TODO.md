@@ -14,7 +14,11 @@ Later additions are noted with their date.
       Durable Objects (with or without Upstash Redis), self-hosted Node + Redis in Docker,
       or Cloudflare Containers + Upstash. Decide before the Node 24 item below; the choice
       may set the server's runtime. `railway.toml` and the root `package.json` exist only
-      for Railway.
+      for Railway. Settled so far: no existing puzzles or solves need migrating, and the
+      client could be served by the same Worker instead of Pages. Leaning toward Workers +
+      Durable Objects without Redis; workerd (Apache-2.0) can self-host the same code later
+      if only Durable Objects with SQLite storage are used (not KV/D1/Queues, which workerd
+      marks experimental).
 - [ ] [ME] Confirm GitHub's alert for CVE-2026-137197 (cross-spawn) closes, and dismiss or
       review what is left (SvelteKit 2 and ESLint 8 dev-only advisories, see Tooling).
 

@@ -39,8 +39,12 @@ Objects, which will also serve the client. See `HOSTING.md` for the plan and its
 - Prettier: 4 spaces, single quotes, no trailing commas, width 100. All three packages are
   on Prettier 3.10; the client adds `prettier-plugin-svelte` 3. Run `npm run format` in the
   package you touched.
-- ESLint configs extend only `plugin:@typescript-eslint/recommended`, not `eslint:recommended`,
-  so rules like `no-case-declarations` are off. Fall-through `switch` cases are used on purpose.
+- ESLint 10 with flat config (`eslint.config.js` in each package), typescript-eslint 8 and,
+  in the client, eslint-plugin-svelte 3. The configs use only typescript-eslint's (and
+  eslint-plugin-svelte's) recommended rules, not `eslint:recommended`, so rules like
+  `no-case-declarations` are off. Fall-through `switch` cases are used on purpose. The client
+  config turns off `svelte/require-each-key` and `svelte/no-navigation-without-resolve` and
+  allows `$: cond && fn()`; its comments say why.
 
 ## Verify a change
 

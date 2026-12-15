@@ -9,16 +9,9 @@ Later additions are noted with their date.
 - [ ] [ME] Watch the Pages workflow run on `main`: the client has not built there since the
       September dependabot merge (#5), so this is the first deploy since then. Check that
       drumline.rudesoftware.net loads and a puzzle can be solved.
-- [ ] [ME] Choose the server's new host. The Railway deploy is down (hosting changes there),
-      and Railway is being dropped. Options under discussion (Dec 2026): Cloudflare Workers +
-      Durable Objects (with or without Upstash Redis), self-hosted Node + Redis in Docker,
-      or Cloudflare Containers + Upstash. Decide before the Node 24 item below; the choice
-      may set the server's runtime. `railway.toml` and the root `package.json` exist only
-      for Railway. Settled so far: no existing puzzles or solves need migrating, and the
-      client could be served by the same Worker instead of Pages. Leaning toward Workers +
-      Durable Objects without Redis; workerd (Apache-2.0) can self-host the same code later
-      if only Durable Objects with SQLite storage are used (not KV/D1/Queues, which workerd
-      marks experimental).
+- [ ] [ME] Hosting moves from Railway (down) to one Cloudflare Worker with Durable Objects;
+      plan in `HOSTING.md`. Before deploying: is `rudesoftware.net` DNS on Cloudflare, and
+      deploy by hand or from CI? (HOSTING.md, open questions.)
 - [ ] [ME] Confirm GitHub's alert for CVE-2026-137197 (cross-spawn) closes, and dismiss or
       review what is left (SvelteKit 2 and ESLint 8 dev-only advisories, see Tooling).
 
@@ -134,8 +127,8 @@ Later additions are noted with their date.
       again, since `install-links` defaults to false from npm 9.4, so no workspace needed.)
 - [x] The lib `test:unit` script starts vitest in watch mode; use `vitest run` for CI.
       (Dec 2026; the server's too.)
-- [ ] (Dec 2026) Node 22 leaves LTS support in April 2027. Plan the move to Node 24, after
-      the hosting decision above.
+- [ ] (Dec 2026) Node 22 leaves LTS support in April 2027. Move to Node 24. After the
+      hosting move (HOSTING.md) Node only runs the tooling, not the server.
 - [ ] (Dec 2026) ESLint 8 is end of life, and its dependency chain (and typescript-eslint 6)
       is most of what `npm audit` still reports, dev-only. Move all three packages to
       ESLint 9+ flat config, typescript-eslint 8, eslint-plugin-svelte 3.

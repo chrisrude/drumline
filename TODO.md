@@ -12,8 +12,13 @@ Later additions are noted with their date.
 - [ ] [ME] Hosting moves from Railway (down) to one Cloudflare Worker with Durable Objects;
       plan in `HOSTING.md`. Before deploying: is `rudesoftware.net` DNS on Cloudflare, and
       deploy by hand or from CI? (HOSTING.md, open questions.)
-- [ ] [ME] Confirm GitHub's alert for CVE-2026-137197 (cross-spawn) closes, and dismiss or
-      review what is left (SvelteKit 2 and ESLint 8 dev-only advisories, see Tooling).
+- [ ] [ME] Dependabot alerts: once the `agent/dependabot` branch (ESLint 10) lands, check
+      that the glob and minimatch alerts close in all three lockfiles, along with the
+      cross-spawn one (CVE-2026-137197). Then dismiss the five left in
+      `drumline-client/package-lock.json` as "vulnerable code is not actually used": the four
+      SvelteKit 2 advisories (GHSA-3r8g-jcqq-3p5j, GHSA-6cf5-gc4q-fm3x, GHSA-pfhg-q3qv-9q6r,
+      GHSA-27mw-82g8-phjj) and cookie (GHSA-pxg6-pf52-xh8x); see Tooling.
+      -- pass: no open Dependabot alerts.
 
 ## Correctness and security
 
@@ -129,9 +134,10 @@ Later additions are noted with their date.
       (Dec 2026; the server's too.)
 - [ ] (Dec 2026) Node 22 leaves LTS support in April 2027. Move to Node 24. After the
       hosting move (HOSTING.md) Node only runs the tooling, not the server.
-- [ ] (Dec 2026) ESLint 8 is end of life, and its dependency chain (and typescript-eslint 6)
+- [x] (Dec 2026) ESLint 8 is end of life, and its dependency chain (and typescript-eslint 6)
       is most of what `npm audit` still reports, dev-only. Move all three packages to
-      ESLint 9+ flat config, typescript-eslint 8, eslint-plugin-svelte 3.
+      ESLint 9+ flat config, typescript-eslint 8, eslint-plugin-svelte 3. (Dec 2026: done,
+      on ESLint 10. `npm audit` now reports only SvelteKit 2 and cookie, in the client.)
 - [ ] (Dec 2026; decided to stay on Kit 2 for now) SvelteKit 2 has advisories fixed only in SvelteKit 3 (enhanced forms,
       remote functions, prerendered `cache-control`). None of those features are used by
       this static SPA, but scanners will keep flagging them. Kit 3 needs TypeScript 6,

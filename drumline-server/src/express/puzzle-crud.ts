@@ -94,7 +94,7 @@ class PuzzleCrudder {
         let puzzle: Puzzle;
         try {
             puzzle = new Puzzle(input_text);
-        } catch (err) {
+        } catch {
             res.status(400).send('Invalid puzzle_input');
             return;
         }

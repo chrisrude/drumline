@@ -1,7 +1,10 @@
 export { set_from_json_struct, to_json_struct };
 export type { SimpleJsonGameState };
 
+import { CELL_TEXT_LENGTH, isActionInBounds } from './action_bounds';
+import { markSegment } from './game_actions';
 import type { AnswerSegment, AnswerSegments, GameState } from './game_state';
+import type { ClueListKind } from './puzzle';
 
 type SimpleJsonGameState = {
     grid: string[][];
@@ -25,6 +28,16 @@ function to_json_struct(gameState: GameState): SimpleJsonGameState {
         row_segments,
         band_segments
     };
+}
+
+function check_segments(kind: ClueListKind, segments_list: AnswerSegment[][], size: number) {
+    segments_list.forEach((segments, index) => {
+        for (const { idx_start, idx_end } of segments) {
+            if (!isActionInBounds(markSegment({ kind, index }, idx_start, idx_end), size)) {
+                throw new Error(`set_from_json: invalid segment in ${kind} ${index}`);
+            }
+        }
+    });
 }
 
 function set_clue_lists(answer_segments: AnswerSegments[], segment_values_list: AnswerSegment[][]) {
@@ -53,10 +66,15 @@ function set_from_json_struct(simple_json: SimpleJsonGameState, gameState: GameS
             `set_from_json: grid has ${simple_json.grid.length} rows, expected ${gameState.size}`
         );
     }
-    if (simple_json.grid[0].length != gameState.size) {
-        throw new Error(
-            `set_from_json: grid has ${simple_json.grid[0].length} columns, expected ${gameState.size}`
-        );
+    for (const row of simple_json.grid) {
+        if (row.length != gameState.size) {
+            throw new Error(
+                `set_from_json: grid has ${row.length} columns, expected ${gameState.size}`
+            );
+        }
+        if (row.some((text) => typeof text !== 'string' || text.length !== CELL_TEXT_LENGTH)) {
+            throw new Error('set_from_json: invalid cell text');
+        }
     }
     const row_segments: AnswerSegment[][] = simple_json.row_segments;
     if (row_segments.length != gameState.size) {
@@ -71,6 +89,11 @@ function set_from_json_struct(simple_json: SimpleJsonGameState, gameState: GameS
             `set_from_json: band_segments has ${band_segments.length} rows, expected ${num_bands}`
         );
     }
+
+    // check everything before changing gameState, so that a bad save can't leave
+    // it half-updated
+    check_segments('row', row_segments, gameState.size);
+    check_segments('band', band_segments, gameState.size);
 
     // set grid
     const json_grid = simple_json.grid;

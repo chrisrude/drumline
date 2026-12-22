@@ -1,0 +1,34 @@
+{
+    "name": "@chrisrude/drumline-worker",
+    "version": "0.0.3",
+    "private": true,
+    "description": "The Cloudflare Worker which serves drumline: its API, its solves, and the built client",
+    "license": "MIT",
+    "type": "module",
+    "engines": {
+        "npm": ">=11",
+        "node": ">=24"
+    },
+    "scripts": {
+        "check": "tsc --noEmit",
+        "deploy": "npm --prefix ../drumline-lib run build && npm --prefix ../drumline-client run build && wrangler deploy",
+        "dev": "mkdir -p ../drumline-client/build && wrangler dev",
+        "format": "prettier --write .",
+        "lint": "prettier --check . && eslint .",
+        "test": "vitest run"
+    },
+    "dependencies": {
+        "@chrisrude/drumline-lib": "file:../drumline-lib"
+    },
+    "devDependencies": {
+        "@cloudflare/vitest-plugin": "^1.13.2",
+        "@cloudflare/workers-types": "^5.20261217.1",
+        "eslint": "^10.17.0",
+        "eslint-config-prettier": "^10.2.0",
+        "prettier": "^3.10.3",
+        "typescript": "^5.9.3",
+        "typescript-eslint": "^8.76.0",
+        "vitest": "^5.1.2",
+        "wrangler": "^4.176.2"
+    }
+}

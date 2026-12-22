@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+#
+# worktree-init: the one-time setup of a drumline checkout. It installs Node.js and the npm packages into the
+# checkout (setup-env.sh), builds drumline-lib, which the other packages import from its dist/, and installs
+# the browser that the Playwright tests use, which is shared by every checkout. It also gives the Worker
+# settings for development, unless it has some. Safe to rerun.
+#
+# Usage:
+#   ./worktree-init          set up
+#   ./worktree-init --help   show this help
+#
+# Exits 0 when the checkout can be built, with a warning if the browser tests can't run; 1 when it can't.
+set -euo pipefail
+
+usage() { sed -n '8,10s/^# \{0,1\}//p' "$0"; }
+case "${1:-}" in
+    "") ;;
+    -h | --help) usage; exit 0 ;;
+    --sync)
+        echo "worktree-init: no --sync here: it sets up a checkout, and moves no branch" >&2
+        exit 2
+        ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+if [[ -t 1 ]]; then
+    C_RESET=$'\033[0m' C_RED=$'\033[31m' C_GREEN=$'\033[32m' C_YELLOW=$'\033[33m' C_CYAN=$'\033[1;36m'
+else
+    C_RESET="" C_RED="" C_GREEN="" C_YELLOW="" C_CYAN=""
+fi
+step() { printf '%s\n' "${C_CYAN}▶ $*${C_RESET}"; }
+ok() { printf '  %s\n' "${C_GREEN}✓ $*${C_RESET}"; }
+warn() { printf '  %s\n' "${C_YELLOW}⚠ $*${C_RESET}"; }
+fail() { printf '  %s\n' "${C_RED}✗ $*${C_RESET}" >&2; exit 1; }
+
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
+step "Node.js and the npm packages"
+python3 -c 'import ensurepip, venv' 2>/dev/null ||
+    fail "python3 with its venv module not found: setup-env.sh needs it (on Debian, python3-venv)"
+./setup-env.sh || fail "./setup-env.sh failed (above); rerun this once that's fixed"
+export PATH="$PWD/.venv/bin:$PATH"
+ok "Node.js $(node --version) and npm $(npm --version) in .venv, and each package's node_modules"
+
+step "drumline-lib"
+(cd drumline-lib && npm run build --silent) || fail "couldn't build drumline-lib"
+ok "built, in drumline-lib/dist: build it again after changing it"
+
+step "drumline-worker's settings for development"
+if [[ -e drumline-worker/.dev.vars ]]; then
+    ok "drumline-worker/.dev.vars, left as it is"
+else
+    cp drumline-worker/.dev.vars.example drumline-worker/.dev.vars
+    ok "drumline-worker/.dev.vars, from .dev.vars.example"
+fi
+
+step "The Playwright tests' browser"
+if (cd drumline-client && npx playwright install chromium-headless-shell); then
+    ok "chromium-headless-shell, in Playwright's cache"
+else
+    warn "couldn't install it: \`npx playwright test\` in drumline-client needs it"
+fi
+
+printf '\n%s\n' "${C_GREEN}Set up.${C_RESET} In a shell: source .venv/bin/activate"

@@ -1,4 +1,4 @@
-# Dependabot version updates.  This repo is three separate npm packages
+# Dependabot version updates.  This repo is separate npm packages
 # (not an npm workspace), so each one is listed here.
 # https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 
@@ -14,6 +14,10 @@ updates:
           interval: 'weekly'
     - package-ecosystem: 'npm'
       directory: '/drumline-server'
+      schedule:
+          interval: 'weekly'
+    - package-ecosystem: 'npm'
+      directory: '/drumline-worker'
       schedule:
           interval: 'weekly'
     - package-ecosystem: 'npm'

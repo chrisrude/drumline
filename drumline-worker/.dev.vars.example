@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `npm run dev`.
+SECRET_PUZZLE_ID_SALT="any text will do for development"
+# private uuids (localStorage's drumline-uuid) which may list every puzzle and clear solves, separated by commas
+ADMIN_USER_UUIDS=""

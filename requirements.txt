@@ -1,0 +1,6 @@
+# nodeenv, which installs Node.js in setup-env.sh's .venv. It is pinned to a version and its wheel's hash. For
+# another version, the hash is in PyPI's description of it:
+#   curl -s https://pypi.org/pypi/nodeenv/<version>/json |
+#       jq -r '.urls[] | select(.packagetype == "bdist_wheel") | "--hash=sha256:" + .digests.sha256'
+nodeenv==1.12.0 \
+    --hash=sha256:80644d65c10cc2be12e3e4b54b3367ff288c7ad24ae75c2dcc65454fc7449d4d

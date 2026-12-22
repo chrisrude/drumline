@@ -7,6 +7,7 @@ import {
     isActionInBounds,
     joinPuzzle,
     leavePuzzle,
+    newActionId,
     set_from_json_struct,
     stringToAction,
     to_json_struct,
@@ -14,6 +15,7 @@ import {
     type SimpleJsonGameState
 } from '@chrisrude/drumline-lib';
 import { get } from 'svelte/store';
+import { solve_ws_url } from '$lib/stores/settings_store';
 import { ReconnectWsClient, type WSClientEvent } from './reconnect_ws_client';
 
 export { NetworkedGameState };
@@ -23,6 +25,7 @@ type StoredGameState = {
     game_state_json: SimpleJsonGameState;
     pending_actions: GameActions[];
     server_update_count: number;
+    server_last_action_id?: string;
 };
 
 // todo: this class is poorly defined and probably shouldn't exist,
@@ -36,7 +39,11 @@ class NetworkedGameState extends GameState {
     _server_game_state: GameState;
 
     // count of actions we've received from the server
+    // (or rather, the number of the last one: they count from 0)
     _server_update_count: number;
+
+    // the id of the last action we've received from the server
+    _server_last_action_id: string | undefined;
 
     // puzzle that we're currently solving
     readonly _solve_id: string;
@@ -53,7 +60,7 @@ class NetworkedGameState extends GameState {
         this._server_update_count = -1;
         this._solve_id = solve_id;
         this._user_id = user_id;
-        this._ws_client = new ReconnectWsClient();
+        this._ws_client = new ReconnectWsClient(solve_ws_url(solve_id));
 
         this._ws_client.set_callback(this._server_msg_callback);
     }
@@ -93,7 +100,8 @@ class NetworkedGameState extends GameState {
         return {
             game_state_json: to_json_struct(this._server_game_state),
             pending_actions: this._pending_actions,
-            server_update_count: this._server_update_count
+            server_update_count: this._server_update_count,
+            server_last_action_id: this._server_last_action_id
         };
     };
 
@@ -108,6 +116,7 @@ class NetworkedGameState extends GameState {
             throw new Error('Invalid server_update_count');
         }
         this._server_update_count = storedGameState.server_update_count;
+        this._server_last_action_id = storedGameState.server_last_action_id;
 
         this.copy_from(this._server_game_state);
 
@@ -129,6 +138,8 @@ class NetworkedGameState extends GameState {
         // we expect that we have a game state, as the rest of the
         // app is asking us to update it.
         if (action.action !== 'cursor') {
+            action.action_id = newActionId();
+
             const game_state = get(storedGameState);
             if (null === game_state) {
                 throw new Error('No game state');
@@ -155,11 +166,20 @@ class NetworkedGameState extends GameState {
             this._on_server_data(msg);
             return;
         }
+
+        if ('stale' === msg.type) {
+            this._drop_server_state();
+            return;
+        }
     };
 
     _on_connected = () => {
         // send join message
-        const join_message = joinPuzzle(this._solve_id, this._server_update_count);
+        const join_message = joinPuzzle(
+            this._solve_id,
+            this._server_update_count,
+            this._server_last_action_id
+        );
         this._sendActionToServer(join_message);
 
         for (const action of this._pending_actions) {
@@ -189,6 +209,7 @@ class NetworkedGameState extends GameState {
                 return;
             }
             this._server_update_count += 1;
+            this._server_last_action_id = action.action_id;
         }
         if (!isActionInBounds(action, this.size)) {
             console.warn('Ignoring invalid action from server');
@@ -230,10 +251,15 @@ class NetworkedGameState extends GameState {
     // This uses a new connection so that actions already on their way to us
     // can't be mixed up with the ones we get after joining.
     _resync = () => {
+        this._drop_server_state();
+        this._ws_client.reconnect();
+    };
+
+    _drop_server_state = () => {
         this._server_game_state = new GameState(this.size, this._solve_id);
         this._server_update_count = -1;
+        this._server_last_action_id = undefined;
         this._publish_server_state();
-        this._ws_client.reconnect();
     };
 
     // show the server's state, with our unconfirmed actions on top

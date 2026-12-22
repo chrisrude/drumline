@@ -1,0 +1,47 @@
+# Cloudflare Workers: the Worker (src/index.ts), its Durable Objects, and the client's static files
+# (../drumline-client/build), deployed together by `npm run deploy`. See ../HOSTING.md.
+
+name = "drumline"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+send_metrics = false
+# The custom domain alone: no workers.dev host and no preview URLs.
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "drumline.rud3.net", custom_domain = true }]
+
+# The secrets, SECRET_PUZZLE_ID_SALT and ADMIN_USER_UUIDS, are set with `wrangler secret put`, never here; under
+# `wrangler dev` they come from .dev.vars. They aren't listed under [secrets] as required, since `wrangler dev`
+# then ignores any that isn't listed, and ADMIN_USER_UUIDS is optional.
+
+# Off, though the default is on: the client tells users that we don't log what they do, and these logs would
+# keep every request's URL, and so its puzzle.
+[observability]
+enabled = false
+
+# `wrangler dev`'s port, which drumline-client/vite.config.js passes /api on to. Not the default, 8787, which
+# another project's may have: wrangler would then quietly take the next one.
+[dev]
+port = 8791
+
+[assets]
+directory = "../drumline-client/build"
+run_worker_first = ["/api/*"]
+# the client's routes are after the #, so any other path is its front page
+not_found_handling = "single-page-application"
+
+[[durable_objects.bindings]]
+name = "PUZZLES"
+class_name = "PuzzleStore"
+
+[[durable_objects.bindings]]
+name = "SOLVES"
+class_name = "SolveRoom"
+
+[exports.PuzzleStore]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.SolveRoom]
+type = "durable-object"
+storage = "sqlite"

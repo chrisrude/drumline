@@ -25,7 +25,7 @@ jobs:
             - uses: actions/checkout@v4
             - uses: actions/setup-node@v4
               with:
-                  node-version-file: '.nvmrc'
+                  node-version-file: '.node-version'
                   cache: 'npm'
                   cache-dependency-path: 'drumline-lib/package-lock.json'
             - run: npm ci
@@ -44,7 +44,7 @@ jobs:
             - uses: actions/checkout@v4
             - uses: actions/setup-node@v4
               with:
-                  node-version-file: '.nvmrc'
+                  node-version-file: '.node-version'
                   cache: 'npm'
                   cache-dependency-path: |
                       drumline-lib/package-lock.json
@@ -57,6 +57,29 @@ jobs:
             - run: npx tsc --noEmit
             - run: npm run build
 
+    worker:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        defaults:
+            run:
+                working-directory: ./drumline-worker
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version-file: '.node-version'
+                  cache: 'npm'
+                  cache-dependency-path: |
+                      drumline-lib/package-lock.json
+                      drumline-worker/package-lock.json
+            # imports drumline-lib from its dist/
+            - run: npm ci && npm run build
+              working-directory: ./drumline-lib
+            - run: npm ci
+            - run: npm run lint
+            - run: npm run check
+            - run: npm test
+
     client:
         runs-on: ubuntu-latest
         timeout-minutes: 15
@@ -67,18 +90,22 @@ jobs:
             - uses: actions/checkout@v4
             - uses: actions/setup-node@v4
               with:
-                  node-version-file: '.nvmrc'
+                  node-version-file: '.node-version'
                   cache: 'npm'
                   cache-dependency-path: |
                       drumline-lib/package-lock.json
                       drumline-client/package-lock.json
+                      drumline-worker/package-lock.json
             # imports drumline-lib from its dist/
             - run: npm ci && npm run build
               working-directory: ./drumline-lib
+            # the browser tests run it
+            - run: npm ci
+              working-directory: ./drumline-worker
             - run: npm ci
             - run: npm run lint
             - run: npm run check
             - run: npm run test:unit
             - run: npx playwright install --with-deps chromium-headless-shell
-            # builds the client itself, and serves that build
+            # builds the client itself, and serves that build with the Worker
             - run: npm run test:integration

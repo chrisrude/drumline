@@ -1,19 +1,7 @@
-import { WS_BASE_URL } from '$lib/stores/settings_store';
+import { WS_CLOSE_RESYNC } from '@chrisrude/drumline-lib';
 
 export { ReconnectWsClient };
-export type {
-    ConnectionInfo,
-    WSClientEvent,
-    WSClientEventCallback,
-    WSClientEventType,
-    WSClientStatus
-};
-
-interface ConnectionInfo {
-    use_tls: boolean;
-    host: string;
-    port: number;
-}
+export type { WSClientEvent, WSClientEventCallback, WSClientEventType, WSClientStatus };
 
 class ExponentialBackoffFactor {
     readonly c_min: number;
@@ -55,7 +43,9 @@ const STABLE_CONNECTION_MS: number = 10_000;
 
 type WSClientStatus = 'connecting' | 'connected' | 'disconnected' | 'reconnecting';
 
-type WSClientEventType = WSClientStatus | 'data';
+// 'stale' means that the server has told us to drop our copy of the solve.  We
+// then reconnect, as after any other close.
+type WSClientEventType = WSClientStatus | 'data' | 'stale';
 
 interface WSClientEvent {
     type: WSClientEventType;
@@ -72,13 +62,16 @@ class ReconnectWsClient {
     connection_state: WSClientStatus;
     readonly factor: ExponentialBackoffFactor;
 
+    readonly url: string;
+
     close_forever: boolean;
     connected_at_ms: number | null;
     reconnect_timeout: SetTimeoutType | null;
 
     ws: WebSocket | null;
 
-    constructor() {
+    constructor(url: string) {
+        this.url = url;
         this.callback = null;
         this.connection_state = 'disconnected';
         this.factor = new ExponentialBackoffFactor(0, 10);
@@ -116,7 +109,7 @@ class ReconnectWsClient {
         if (this.ws !== null) {
             return;
         }
-        const ws = new WebSocket(WS_BASE_URL);
+        const ws = new WebSocket(this.url);
         this.ws = ws;
 
         // once we've moved on from a socket, ignore its events.  Its 'close'
@@ -138,9 +131,12 @@ class ReconnectWsClient {
                 message: message.data
             });
         });
-        ws.addEventListener('close', () => {
+        ws.addEventListener('close', (event: CloseEvent) => {
             if (this.ws !== ws) {
                 return;
+            }
+            if (event.code === WS_CLOSE_RESYNC) {
+                this._fire_callback({ type: 'stale' });
             }
             this.reconnect();
         });

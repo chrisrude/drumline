@@ -1,6 +1,7 @@
 import {
     GameState,
     UserId,
+    WS_CLOSE_RESYNC,
     actionToString,
     clear,
     cursor,
@@ -23,6 +24,9 @@ vi.mock('$lib/stores/game_state_store', async () => {
     });
     return { storedGameState };
 });
+vi.mock('$lib/stores/settings_store', () => ({
+    solve_ws_url: (solve_id: string) => `ws://test/${solve_id}`
+}));
 import { storedGameState } from '$lib/stores/game_state_store';
 
 const SIZE = 5;
@@ -52,9 +56,13 @@ class FakeWebSocket extends EventTarget {
     close() {
         this.readyState = 2;
     }
-    drop() {
+    drop(code: number = 1006) {
         this.readyState = 3;
-        this.dispatchEvent(new Event('close'));
+        this.dispatchEvent(Object.assign(new Event('close'), { code }));
+    }
+    // the server's echo of the last action that we sent
+    echo(change_count: number, user_id: string) {
+        this.receive(this.sent[this.sent.length - 1], change_count, user_id);
     }
     receive(action: GameActions, change_count: number, user_id: string) {
         const data = actionToString({ ...action, change_count, user_id } as GameActions);
@@ -115,16 +123,33 @@ describe('NetworkedGameState', () => {
         ws.receive(set(A1, 'Y'), 0, other);
         expect(text(state, A1)).toBe('X');
         expect(state._pending_actions).toHaveLength(1);
-        ws.receive(set(A1, 'X'), 1, me.public_uuid);
+        // nor does our own from another tab, though it looks the same
+        ws.receive({ ...set(A1, 'X'), action_id: 'other' }, 1, me.public_uuid);
+        expect(state._pending_actions).toHaveLength(1);
+        ws.echo(2, me.public_uuid);
         expect(state._pending_actions).toHaveLength(0);
     });
 
     it('does not send an action again once the server has echoed it', () => {
         const [state, ws] = open();
         state.apply_from_ui(set(A1, 'X'));
-        ws.receive(set(A1, 'X'), 0, me.public_uuid);
+        ws.echo(0, me.public_uuid);
+        const { action_id } = ws.sent[1];
         const [, ws2] = open(saved.json);
-        expect(ws2.sent).toMatchObject([{ action: 'joinPuzzle', change_count: 0 }]);
+        expect(ws2.sent).toMatchObject([
+            { action: 'joinPuzzle', change_count: 0, last_action_id: action_id }
+        ]);
+    });
+
+    it('sends an unconfirmed action again with the same id', () => {
+        const [state, ws] = open();
+        state.apply_from_ui(set(A1, 'X'));
+        ws.drop();
+        vi.runOnlyPendingTimers();
+        const ws2 = FakeWebSocket.latest();
+        ws2.open();
+        expect(ws2.sent[1].action_id).toMatch(/^[0-9a-f-]{36}$/);
+        expect(ws2.sent[1]).toEqual(ws.sent[1]);
     });
 
     it('never sends an action which the server would drop', () => {
@@ -174,6 +199,18 @@ describe('NetworkedGameState', () => {
             expect(text(state, A2)).toBe('M');
             expect(text(state, { row: 1, col: 1 })).toBe('N');
             expect(FakeWebSocket.all).toHaveLength(2);
+        });
+
+        it('starts again when the server says that the solve was cleared', () => {
+            const [state, ws] = open();
+            ws.receive({ ...set(A1, 'X'), action_id: 'a' }, 0, other);
+            ws.drop(WS_CLOSE_RESYNC);
+            expect(text(state, A1)).toBe(' ');
+            vi.runOnlyPendingTimers();
+            const ws2 = FakeWebSocket.latest();
+            ws2.open();
+            expect(ws2.sent).toMatchObject([{ action: 'joinPuzzle', change_count: -1 }]);
+            expect(ws2.sent[0]).not.toHaveProperty('last_action_id');
         });
 
         it('backs off if the server keeps doing it', () => {

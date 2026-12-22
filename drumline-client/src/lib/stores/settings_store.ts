@@ -1,25 +1,11 @@
-import { dev } from '$app/environment';
-import type { ConnectionInfo } from '$lib/network/reconnect_ws_client';
+export { HTTP_BASE_URL, solve_ws_url };
 
-export { HTTP_BASE_URL, WS_BASE_URL };
+// The Worker (drumline-worker) serves both this client and its API.  In
+// development, Vite passes /api on to it: see vite.config.js.
+const HTTP_BASE_URL = '/api';
 
-const PROD_CONNECTION_INFO: ConnectionInfo = {
-    use_tls: true,
-    host: 'drumline-server.rudesoftware.net',
-    port: 443
+const solve_ws_url = (solve_id: string): string => {
+    const { protocol, host } = window.location;
+    const ws_protocol = protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${ws_protocol}//${host}${HTTP_BASE_URL}/solves/${encodeURIComponent(solve_id)}/ws`;
 };
-
-const DEV_CONNECTION_INFO: ConnectionInfo = {
-    use_tls: false,
-    host: 'localhost',
-    port: 8080
-};
-
-const fn_base_url = (protocol: string, connection_info: ConnectionInfo): string =>
-    `${protocol}${connection_info.use_tls ? 's' : ''}://${connection_info.host}:${
-        connection_info.port
-    }`;
-
-const HTTP_BASE_URL = fn_base_url('http', dev ? DEV_CONNECTION_INFO : PROD_CONNECTION_INFO);
-
-const WS_BASE_URL = fn_base_url('ws', dev ? DEV_CONNECTION_INFO : PROD_CONNECTION_INFO);

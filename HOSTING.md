@@ -1,7 +1,7 @@
 # Hosting transition plan
 
-Status: plan, December 2026. Nothing here is built yet. The server's Railway deploy is
-down, and Railway is being dropped. The site moves from `drumline.rudesoftware.net` to
+Status, December 2026: `drumline-worker` is built and tested, and not deployed yet (TODO.md
+has the steps). The server's Railway deploy is down, and Railway is being dropped. The site moves from `drumline.rudesoftware.net` to
 **`drumline.rud3.net`** at the same time.
 
 Settled (22 Dec 2026):
@@ -49,15 +49,16 @@ The alternatives considered, and why not:
 
 No existing puzzles or solves need to be migrated: the new store starts empty.
 
-## Target design
+## Design
 
 ```
 drumline-worker/            new package, replaces drumline-server
+  src/limits.ts             every limit on what a client can store or send
   src/index.ts              Worker: routes /api/* and WebSocket upgrades; everything else
                             is served from the static assets (the client build)
   src/solve_room.ts         Durable Object, one per solve id
   src/puzzle_store.ts       Durable Object, a single instance
-  wrangler.toml             assets dir = ../drumline-client/build, DO bindings, migrations
+  wrangler.toml             assets dir = ../drumline-client/build, Durable Object bindings
 ```
 
 - **`SolveRoom`** (`idFromName(solve_id)`) accepts WebSockets with `ctx.acceptWebSocket()`,
@@ -71,11 +72,10 @@ drumline-worker/            new package, replaces drumline-server
   size; if there is no such puzzle it refuses the socket, so made-up ids can't create
   stored rooms.
 - **`PuzzleStore`** has a single SQLite table:
-  `puzzles(id, author_private_uuid, text, created)`. Listing by author is an indexed
+  `puzzles(id, author_private_uuid, text, size, created)`. Listing by author is an indexed
   query, which replaces `KEYS puzzle:*`.
   Deleting a puzzle also tells its `SolveRoom` to `deleteAll()`.
-- **The wire protocol stays the same** (`GameActions` as JSON strings), and `drumline-lib`
-  gains only the action bounds check. The client changes in two ways:
+- **The wire protocol is almost the same** (`GameActions` as JSON strings):
   - Its URLs become relative, and the WebSocket URL names the solve:
     `/api/solves/<solve_id>/ws`. Today every client connects to one URL and names the solve
     in its first message (`joinPuzzle`), but the Worker has to pick the Durable Object
@@ -87,6 +87,9 @@ drumline-worker/            new package, replaces drumline-server
   before sending, because it waits for the echo of each action it sends: one dropped action
   would hold up its queue. Any other reason to drop a client's action (the rate limit, the
   cap on stored actions) must therefore close the socket, not ignore the message.
+- **Each stored action has an `action_id`** from the client, a random uuid. After a lost
+  connection the client sends its unconfirmed actions again, and the room ignores those it
+  already has; otherwise an old letter would overwrite a newer one.
 - **Secrets** (`SECRET_PUZZLE_ID_SALT`, `ADMIN_USER_UUIDS`) are set with
   `wrangler secret put`, and locally in `.dev.vars` (gitignored).
 - **Routing:** `run_worker_first: ["/api/*"]`, and
@@ -109,9 +112,18 @@ clears one solve, or every solve with no activity for a given number of days; th
 records when it was last used.
 
 A browser may still have a cleared solve saved, with a higher count than the room now has.
-The room should notice this at `joinPuzzle` and tell the client to start again, for example
-with its own WebSocket close code; otherwise the browser shows the old letters until someone
-makes a move.
+So `joinPuzzle` carries the `action_id` of the client's last action as well as its number. If
+the room has another action there, or none, it closes the socket with code 4001
+(`WS_CLOSE_RESYNC`), and the client drops its copy and joins again from the start. Sockets
+that are open when a solve is cleared are closed the same way.
+
+To clear solves, with an admin's private uuid (localStorage's `drumline-uuid`):
+
+```sh
+url=https://drumline.rud3.net/api/admin/clear-solves
+curl $url -d '{"private_uuid": "<uuid>", "idle_days": 365}'      # all those idle for a year
+curl $url -d '{"private_uuid": "<uuid>", "solve_id": "<emoji>"}' # one: the end of its url
+```
 
 ### Cost and abuse
 
@@ -121,13 +133,11 @@ Durable Objects, each month includes 1 million requests (20 incoming WebSocket m
 as one), 400,000 GB-s, 50 million SQLite rows written and 5 GB-month stored
 ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), read
 22 Dec 2026). Players won't come near that, but the API is public and has no logins, so the
-limits below are part of the first version: caps on message size, puzzle text and cell text,
-a rate limit per socket, a cap on the actions stored per solve, and a rate limit on creating
-puzzles.
+server limits everything (`src/limits.ts`): message size, puzzle text and cell text, messages
+per socket, sockets and stored actions per solve, and new puzzles per hour, which is one limit
+for everyone together, so that no addresses have to be kept.
 
-### TODO.md server items the rewrite should absorb
-
-These are in code being replaced, so do them in the new code, not in `drumline-server`:
+### TODO.md server items which the Worker takes care of
 
 - puzzle ownership: the author is set once, on insert;
 - validating action bounds;
@@ -140,7 +150,7 @@ These are in code being replaced, so do them in the new code, not in `drumline-s
 - no localhost CORS origins, and no CORS at all, since everything is same-origin.
 
 The fresh start is also the time to shorten the ~52-emoji puzzle ids (TODO.md, Product),
-since there are no old URLs to keep. Proposed: the first 128 bits of the same hash, which is
+since there are no old URLs to keep: they are the first 128 bits of the same hash, which is
 13 emoji.
 
 ### What the new domain changes
@@ -155,18 +165,16 @@ since there are no old URLs to keep. Proposed: the first 128 bits of the same ha
 
 Everything runs from npm packages; there is no Redis and no container.
 
-- **`npx wrangler dev`** in `drumline-worker` runs the Worker and its Durable Objects in a
+- **`npm run dev`** in `drumline-worker` (`wrangler dev`) runs the Worker and its Durable Objects in a
   local workerd process, with SQLite state on disk in `.wrangler/state/` (gitignored;
   delete it to reset). It needs no Cloudflare account. wrangler requires Node ≥ 22.19,
-  which `.nvmrc` already satisfies.
+  which `.node-version` already satisfies.
 - **The client** keeps `npm run dev` (Vite with hot reload), with a Vite proxy that sends
-  `/api` (including WebSocket upgrades) to wrangler's port 8787. Or build the client once
+  `/api` (including WebSocket upgrades) to wrangler's port (8791, in `wrangler.toml`). Or build the client once
   and let `wrangler dev` serve it, just as production does.
-- **Tests:** `@cloudflare/vitest-pool-workers` runs vitest inside workerd with real Durable
-  Objects. That covers the "server integration test" item in TODO.md without
-  `redis-memory-server`. It currently needs vitest 4, so the worker package pins vitest 4
-  while the others are on 5. A Playwright two-browser test can then run against
-  `wrangler dev` in CI, since it needs no services.
+- **Tests:** `@cloudflare/vitest-plugin` runs vitest inside workerd with real Durable
+  Objects, and can evict them, to test hibernation. The client's Playwright tests run against
+  `wrangler dev`, some with two browsers.
 
 ### Self-hosting later, also without Docker
 
@@ -184,17 +192,12 @@ or the reverse proxy.
 1. **Before the Worker** (done, Dec 2026), in the code that survives the move: a CI workflow,
    `isActionInBounds` in `drumline-lib`, the client's resync on a `change_count` gap, tests
    for the protocol, game state and client sync, and Node 24.
-2. **Prototype** `drumline-worker` alongside `drumline-server`: Worker, both Durable
-   Objects, client served from assets, the client's new URLs. Check it with `wrangler dev`
-   and the two-browser checks used in December 2026.
-3. **Tests**: vitest-pool-workers tests for `SolveRoom` (join, backfill, echo order,
-   `change_count`, rejecting bad actions, the limits) and `PuzzleStore`; a Playwright e2e
-   test against `wrangler dev`; both added to CI.
-4. **Deploy**, by hand from Chris's machine (the agent VM has no Cloudflare credentials):
-   `wrangler deploy`, then `wrangler secret put SECRET_PUZZLE_ID_SALT` with a new random
-   value, before anyone creates a puzzle, since the salt decides every id. The Worker refuses
-   to create puzzles while the salt is unset. Then visit the site and set `ADMIN_USER_UUIDS`.
-   This becomes an `[ME]` item with exact commands once the Worker is ready.
+2. **The Worker** (done, Dec 2026): `drumline-worker`, and the client's new URLs.
+3. **Tests** (done, Dec 2026): in workerd, and two browsers against `wrangler dev`; in CI.
+4. **Deploy**, by hand from Chris's machine (the agent VM has no Cloudflare credentials): the
+   `[ME]` item in TODO.md. The salt goes in before anyone creates a puzzle, since it decides
+   every id; the Worker refuses new puzzles until then. `ADMIN_USER_UUIDS` comes after a first
+   visit, which makes the uuid.
 5. **Remove**: `drumline-server/`, `railway.toml`, the root `package.json`/lockfile (they
    exist only for Railway), the GitHub Pages site with its workflow and `static/CNAME`, and
    the Railway notes in CLAUDE.md.

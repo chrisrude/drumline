@@ -6,12 +6,12 @@ Later additions are noted with their date.
 
 ## [ME] After the December 2026 toolchain branch lands
 
-- [ ] [ME] Watch the Pages workflow run on `main`: the client has not built there since the
-      September dependabot merge (#5), so this is the first deploy since then. Check that
-      drumline.rudesoftware.net loads and a puzzle can be solved.
-- [ ] [ME] Hosting moves from Railway (down) to one Cloudflare Worker with Durable Objects;
-      plan in `HOSTING.md`. Before deploying: is `rudesoftware.net` DNS on Cloudflare, and
-      deploy by hand or from CI? (HOSTING.md, open questions.)
+- [x] [ME] Watch the Pages workflow run on `main` and check drumline.rudesoftware.net.
+      (Dec 2026: dropped. That name no longer resolves, and the site is moving to
+      drumline.rud3.net on a Cloudflare Worker, which replaces GitHub Pages.)
+- [ ] [ME] Hosting moves from Railway (down) to one Cloudflare Worker with Durable Objects, at
+      drumline.rud3.net; plan in `HOSTING.md`. Confirm or change the defaults in its "Open
+      questions" -- pass: each has an answer; unblocks: the puzzle id format and the deploy.
 - [x] [ME] Dependabot alerts: once the `agent/dependabot` branch (ESLint 10) lands, check
       that the glob and minimatch alerts close in all three lockfiles, along with the
       cross-spawn one (CVE-2026-137197). Then dismiss the five left in

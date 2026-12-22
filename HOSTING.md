@@ -1,7 +1,17 @@
 # Hosting transition plan
 
 Status: plan, December 2026. Nothing here is built yet. The server's Railway deploy is
-down, and Railway is being dropped.
+down, and Railway is being dropped. The site moves from `drumline.rudesoftware.net` to
+**`drumline.rud3.net`** at the same time.
+
+Settled (22 Dec 2026):
+
+- `rud3.net`'s DNS is on Cloudflare, so the Worker takes `drumline.rud3.net` as a custom
+  domain: `wrangler deploy` makes the DNS record and the certificate. The name has no
+  record today, and the zone's CAA records allow Cloudflare's certificate authorities.
+- The account has the Workers Paid plan (the zone is on the Free plan).
+- `drumline.rudesoftware.net` and `drumline-server.rudesoftware.net` no longer resolve, so
+  there is no old site to redirect or keep running during the move.
 
 ## Decision
 
@@ -18,9 +28,9 @@ throughput:
 - **Nothing to patch on a server.** There is no OS, Node, Express, `ws` or Redis to keep up
   to date, and no Redis credentials. (The December 2026 toolchain pass found a critical
   advisory in the Express stack that had sat unpatched.)
-- **It costs nothing when idle.** Durable Objects with SQLite storage are on the Workers
-  Free plan. With the WebSocket hibernation API, an idle solve isn't billed and wakes in
-  milliseconds.
+- **It costs nothing extra when idle.** With the WebSocket hibernation API, an idle solve
+  isn't billed for duration and wakes in milliseconds. Normal use is far inside what the
+  Paid plan includes (see "Cost and abuse").
 - **One deploy, one origin.** Serving the client from the same Worker removes CORS, the
   GitHub Pages workflow and the server URL hard-coded in `settings_store.ts`.
 - **An exit path.** [workerd](https://github.com/cloudflare/workerd), Cloudflare's runtime,
@@ -47,27 +57,56 @@ drumline-worker/            new package, replaces drumline-server
                             is served from the static assets (the client build)
   src/solve_room.ts         Durable Object, one per solve id
   src/puzzle_store.ts       Durable Object, a single instance
-  wrangler.jsonc            assets dir = ../drumline-client/build, DO bindings, migrations
+  wrangler.toml             assets dir = ../drumline-client/build, DO bindings, migrations
 ```
 
 - **`SolveRoom`** (`idFromName(solve_id)`) accepts WebSockets with `ctx.acceptWebSocket()`,
   so it can hibernate. The user id and cursor for each socket live in the socket's
-  serialized attachment, so they survive hibernation. Actions go into a SQLite table whose
-  autoincrement id is the `change_count`, assigned before the action is echoed.
-  `joinPuzzle` backfills from that table.
+  serialized attachment, so they survive hibernation. Actions go into a SQLite table keyed
+  by `change_count`, assigned before the action is echoed. It counts from **0**, as the
+  client expects (SQLite's autoincrement starts at 1). `joinPuzzle` backfills from that
+  table.
+- **A `SolveRoom` needs its puzzle's size**, to check action bounds, and a solve id alone
+  doesn't give it. On first use the room asks `PuzzleStore` for the puzzle and stores the
+  size; if there is no such puzzle it refuses the socket, so made-up ids can't create
+  stored rooms.
 - **`PuzzleStore`** has a single SQLite table:
   `puzzles(id, author_private_uuid, text, created)`. Listing by author is an indexed
   query, which replaces `KEYS puzzle:*`.
   Deleting a puzzle also tells its `SolveRoom` to `deleteAll()`.
-- **`drumline-lib` is used unchanged**, and the wire protocol (`GameActions` as JSON
-  strings) stays the same. The client changes only its base URLs, to relative ones.
+- **The wire protocol stays the same** (`GameActions` as JSON strings), and `drumline-lib`
+  gains only the action bounds check. The client changes in two ways:
+  - Its URLs become relative, and the WebSocket URL names the solve:
+    `/api/solves/<solve_id>/ws`. Today every client connects to one URL and names the solve
+    in its first message (`joinPuzzle`), but the Worker has to pick the Durable Object
+    before any message arrives. The room checks that `joinPuzzle` names the same solve.
+  - It resyncs on a `change_count` gap instead of throwing (TODO.md, Correctness). The move
+    makes this necessary: once deleting a puzzle clears its room, a browser with that solve
+    saved rejoins with an old count, and the next action would stop its sync for good.
 - **Secrets** (`SECRET_PUZZLE_ID_SALT`, `ADMIN_USER_UUIDS`) are set with
   `wrangler secret put`, and locally in `.dev.vars` (gitignored).
 - **Routing:** `run_worker_first: ["/api/*"]`, and
   `not_found_handling: "single-page-application"` for the client (its routes are hash-based, so this rarely
   matters).
+- **Config follows onp's and brontitall's Workers**: `wrangler.toml`, `custom_domain = true`,
+  `workers_dev = false`, `preview_urls = false`. Cloudflare's newer `cf` CLI is what its docs
+  suggest for new projects, but wrangler is what the account's other Workers use.
+- **No request logs:** leave `[observability]` off. The client tells users that activity
+  isn't logged, and Workers Logs would keep every URL, with its puzzle id.
 - Use only Workers and Durable Objects with SQLite: no KV, D1 or Queues, which workerd
   marks experimental. That keeps the self-host path open.
+
+### Cost and abuse
+
+On the Paid plan, going over an allowance is billed, where the Free plan would have refused
+requests until the next day. The allowances are shared with the account's other Workers. For
+Durable Objects, each month includes 1 million requests (20 incoming WebSocket messages count
+as one), 400,000 GB-s, 50 million SQLite rows written and 5 GB-month stored
+([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), read
+22 Dec 2026). Players won't come near that, but the API is public and has no logins, so the
+limits below are part of the first version: caps on message size, puzzle text and cell text,
+a rate limit per socket, a cap on the actions stored per solve, and a rate limit on creating
+puzzles.
 
 ### TODO.md server items the rewrite should absorb
 
@@ -83,8 +122,17 @@ These are in code being replaced, so do them in the new code, not in `drumline-s
 - no `KEYS` scan;
 - no localhost CORS origins, and no CORS at all, since everything is same-origin.
 
-The fresh start is also the time to decide whether to shorten the ~52-emoji puzzle ids
-(TODO.md, Product), since there are no old URLs to keep.
+The fresh start is also the time to shorten the ~52-emoji puzzle ids (TODO.md, Product),
+since there are no old URLs to keep. Proposed: the first 128 bits of the same hash, which is
+13 emoji.
+
+### What the new domain changes
+
+- Browsers keep localStorage per origin, so everyone starts fresh on `drumline.rud3.net`: a
+  new private uuid, no recent list. `ADMIN_USER_UUIDS` therefore needs Chris's *new* uuid,
+  which exists only after the first visit to the deployed site.
+- `UUID_NAMESPACE` in `drumline-lib/lib/user_id.ts` contains the old hostname. It is only a
+  seed for the public ids, not an address, so leave it.
 
 ## Development environment (no Docker)
 
@@ -116,26 +164,38 @@ or the reverse proxy.
 
 ## Steps
 
-1. **Prototype** `drumline-worker` alongside `drumline-server`: Worker, both Durable
-   Objects, client served from assets, relative URLs in the client. Check it with
-   `wrangler dev` and the two-browser checks used in December 2026.
-2. **Tests**: vitest-pool-workers tests for `SolveRoom` (join, backfill, echo order,
-   `change_count`, rejecting bad actions) and `PuzzleStore`; a Playwright e2e test against
-   `wrangler dev`; a CI workflow running them.
-3. **[ME] Cloudflare setup**: a Workers account. Is `rudesoftware.net` DNS on Cloudflare?
-   A Worker custom domain needs the zone there; otherwise use the `*.workers.dev`
-   hostname or move the zone. Then `wrangler secret put` for the salt and admin ids.
-4. **Deploy**: `wrangler deploy` by hand first; later, a GitHub Actions deploy on `main`
-   with a scoped API token, if wanted.
-5. **Cut over**: point `drumline.rudesoftware.net` at the Worker; retire
-   `drumline-server.rudesoftware.net`, the GitHub Pages site and `static/CNAME`.
-6. **Remove**: `drumline-server/`, `railway.toml`, the root `package.json`/lockfile (they
-   exist only for Railway), the Pages workflow, and the Railway notes in CLAUDE.md.
+1. **Before the Worker**, in the code that survives the move (each is a TODO.md item):
+   - a CI workflow: lint, type check and tests for each package;
+   - the action bounds check in `drumline-lib`, used by the server and by the client when it
+     loads saved state;
+   - the client's resync on a `change_count` gap;
+   - unit tests for the protocol and game state (`stringToAction`, `areActionsEqual`,
+     `GameState`, `cell_attributes`), which the port relies on;
+   - Node 24, so that the new package starts on it.
+2. **Prototype** `drumline-worker` alongside `drumline-server`: Worker, both Durable
+   Objects, client served from assets, the client's new URLs. Check it with `wrangler dev`
+   and the two-browser checks used in December 2026.
+3. **Tests**: vitest-pool-workers tests for `SolveRoom` (join, backfill, echo order,
+   `change_count`, rejecting bad actions, the limits) and `PuzzleStore`; a Playwright e2e
+   test against `wrangler dev`; both added to CI.
+4. **Deploy**, by hand from Chris's machine (the agent VM has no Cloudflare credentials):
+   `wrangler deploy`, then `wrangler secret put SECRET_PUZZLE_ID_SALT` with a new random
+   value, before anyone creates a puzzle, since the salt decides every id. The Worker refuses
+   to create puzzles while the salt is unset. Then visit the site and set `ADMIN_USER_UUIDS`.
+   This becomes an `[ME]` item with exact commands once the Worker is ready.
+5. **Remove**: `drumline-server/`, `railway.toml`, the root `package.json`/lockfile (they
+   exist only for Railway), the GitHub Pages site with its workflow and `static/CNAME`, and
+   the Railway notes in CLAUDE.md.
 
 ## Open questions
 
-- Is `rudesoftware.net` on Cloudflare DNS (step 3)?
-- Deploy by hand, or from CI?
-- The Workers Free plan has daily request limits, and WebSocket messages count toward
-  them in some ratio. Confirm the current numbers on Cloudflare's pricing page before
-  launch. Exceeding them makes requests fail until the daily reset rather than billing.
+Each has a default, which is what gets built unless Chris says otherwise:
+
+- Deploy by hand, or from CI? Default: by hand, as onp and brontitall do.
+- Shorten puzzle ids to 13 emoji? Default: yes. It can't be changed after launch without
+  breaking links.
+- A staging Worker? Default: no; `wrangler dev` runs the same code with local storage.
+- Should unused solves expire? Default: no; they are small, and deleting a puzzle deletes its
+  solve.
+- Private solves (TODO.md, Product) are not in this move, but the solve id stays separate
+  from the puzzle id in the new API, so that they can be added later.

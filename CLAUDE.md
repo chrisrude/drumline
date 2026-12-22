@@ -18,14 +18,14 @@ It is three separate npm packages in one repo. It is **not** an npm workspace.
 The root `package.json` exists only for Railway: `postinstall` installs lib and server,
 `build` builds both, `start` runs `drumline-server/dist/index.mjs`.
 Railway is down and being dropped: the server is moving to a Cloudflare Worker with Durable
-Objects, which will also serve the client. See `HOSTING.md` for the plan and its dev setup.
+Objects, which will also serve the client, at drumline.rud3.net. See `HOSTING.md` for the
+plan and its dev setup.
 
 ## Toolchain and gotchas
 
 - Node 22 (`.nvmrc`; `engines` is `node >=22`, `npm >=10`; `engine-strict=true` in the
-  root `.npmrc`). Use the npm that ships with Node 22 (npm 10). In the agent VM,
-  `/usr/bin/node` is 22 but `/usr/bin/npm` is Debian's npm 9.2: run npm through mise
-  instead, e.g. `mise exec node@22 -- npm ci`.
+  root `.npmrc`). Use the npm that ships with Node 22 (npm 10). The agent VM's own Node is
+  24 (npm 11): run npm through mise instead, e.g. `mise exec node@22 -- npm ci`.
 - npm 10 **symlinks** `file:` dependencies, so `node_modules/@chrisrude/drumline-lib` in the
   server and client is a link to `../drumline-lib`. npm 9.0–9.3 copied them instead and
   rewrote the lockfiles; if you see a copied lib, reinstall with npm 10 and delete

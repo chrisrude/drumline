@@ -158,7 +158,7 @@ Everything runs from npm packages; there is no Redis and no container.
 - **`npx wrangler dev`** in `drumline-worker` runs the Worker and its Durable Objects in a
   local workerd process, with SQLite state on disk in `.wrangler/state/` (gitignored;
   delete it to reset). It needs no Cloudflare account. wrangler requires Node ≥ 22.19,
-  which `.nvmrc` already satisfies.
+  which `.node-version` already satisfies.
 - **The client** keeps `npm run dev` (Vite with hot reload), with a Vite proxy that sends
   `/api` (including WebSocket upgrades) to wrangler's port 8787. Or build the client once
   and let `wrangler dev` serve it, just as production does.

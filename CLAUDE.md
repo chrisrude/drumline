@@ -23,9 +23,13 @@ plan and its dev setup.
 
 ## Toolchain and gotchas
 
-- Node 24 (`.nvmrc`; `engines` is `node >=24`, `npm >=11`; `engine-strict=true` in the
-  root `.npmrc`), with the npm 11 that ships with it. The agent VM's own `node` and `npm`
-  are these.
+- **`./worktree-init` sets up a checkout**, and the VM's menu runs it in a new worktree. It
+  runs `setup-env.sh`, which installs the exact Node in `.node-version` (with its npm) in
+  `.venv` and each package's `node_modules`, then builds the lib and installs the test
+  browser. After pulling a changed lockfile or `.node-version`, run `./setup-env.sh` again.
+- Put that Node first in `PATH` for every command: `source .venv/bin/activate` (in the agent's
+  Bash tool, in each call). The machine's own Node may be another version. CI uses
+  `.node-version` too. `engines` is `node >=24`, `npm >=11`.
 - npm **symlinks** `file:` dependencies, so `node_modules/@chrisrude/drumline-lib` in the
   server and client is a link to `../drumline-lib`.
 - `@chrisrude/drumline-lib` is not published to npm. Both consumers depend on
@@ -46,15 +50,13 @@ plan and its dev setup.
 
 ## Verify a change
 
-Run in this order. All of it is green as of December 2026 (Node 24.24, npm 11.21).
+Run in this order, after `source .venv/bin/activate`. All of it is green as of December 2026 (Node 24.24, npm 11.21).
 
 ```sh
 cd drumline-lib    && npm run lint && npx tsc --noEmit && npm test && npm run build
 cd drumline-server && npm run lint && npx tsc --noEmit && npm run build
 cd drumline-client && npm run lint && npm run check && npm run test:unit && npm run build && npx playwright test
 ```
-
-The Playwright test needs a browser once: `npx playwright install chromium-headless-shell`.
 
 - Automated tests: vitest in `drumline-lib/lib/*.test.js` and in
   `drumline-client/src/lib/network/networked_game_state.test.ts` (sync, with a fake WebSocket),

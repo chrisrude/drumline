@@ -30,7 +30,7 @@ jobs:
               id: pages
             - uses: actions/setup-node@v4
               with:
-                node-version-file: '.nvmrc'
+                node-version-file: '.node-version'
                 cache-dependency-path: |
                     drumline-lib/package-lock.json
                     drumline-client/package-lock.json

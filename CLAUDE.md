@@ -23,13 +23,11 @@ plan and its dev setup.
 
 ## Toolchain and gotchas
 
-- Node 22 (`.nvmrc`; `engines` is `node >=22`, `npm >=10`; `engine-strict=true` in the
-  root `.npmrc`). Use the npm that ships with Node 22 (npm 10). The agent VM's own Node is
-  24 (npm 11): run npm through mise instead, e.g. `mise exec node@22 -- npm ci`.
-- npm 10 **symlinks** `file:` dependencies, so `node_modules/@chrisrude/drumline-lib` in the
-  server and client is a link to `../drumline-lib`. npm 9.0–9.3 copied them instead and
-  rewrote the lockfiles; if you see a copied lib, reinstall with npm 10 and delete
-  `node_modules/.vite` in the client.
+- Node 24 (`.nvmrc`; `engines` is `node >=24`, `npm >=11`; `engine-strict=true` in the
+  root `.npmrc`), with the npm 11 that ships with it. The agent VM's own `node` and `npm`
+  are these.
+- npm **symlinks** `file:` dependencies, so `node_modules/@chrisrude/drumline-lib` in the
+  server and client is a link to `../drumline-lib`.
 - `@chrisrude/drumline-lib` is not published to npm. Both consumers depend on
   `file:../drumline-lib` and import from `dist/`, so **build the lib first** after any lib change:
   `cd drumline-lib && npm run build`.
@@ -48,7 +46,7 @@ plan and its dev setup.
 
 ## Verify a change
 
-Run in this order. All of it is green as of December 2026 (Node 22.24, npm 10.9).
+Run in this order. All of it is green as of December 2026 (Node 24.24, npm 11.21).
 
 ```sh
 cd drumline-lib    && npm run lint && npx tsc --noEmit && npm test && npm run build

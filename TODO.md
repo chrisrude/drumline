@@ -133,8 +133,9 @@ Later additions are noted with their date.
       again, since `install-links` defaults to false from npm 9.4, so no workspace needed.)
 - [x] The lib `test:unit` script starts vitest in watch mode; use `vitest run` for CI.
       (Dec 2026; the server's too.)
-- [ ] (Dec 2026) Node 22 leaves LTS support in April 2027. Move to Node 24. After the
-      hosting move (HOSTING.md) Node only runs the tooling, not the server.
+- [x] (Dec 2026) Node 22 leaves LTS support in April 2027. Move to Node 24. After the
+      hosting move (HOSTING.md) Node only runs the tooling, not the server. (Dec 2026: done,
+      with TypeScript 5.9, which the Node 24 types need.)
 - [x] (Dec 2026) ESLint 8 is end of life, and its dependency chain (and typescript-eslint 6)
       is most of what `npm audit` still reports, dev-only. Move all three packages to
       ESLint 9+ flat config, typescript-eslint 8, eslint-plugin-svelte 3. (Dec 2026: done,

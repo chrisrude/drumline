@@ -27,7 +27,7 @@
         "test:unit": "vitest run --passWithNoTests"
     },
     "devDependencies": {
-        "@playwright/test": "^1.28.1",
+        "@playwright/test": "^1.66.1",
         "@sveltejs/adapter-static": "^3.0.10",
         "@sveltejs/kit": "^2.70.4",
         "@sveltejs/vite-plugin-svelte": "^7.3.1",

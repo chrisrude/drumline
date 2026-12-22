@@ -22,7 +22,7 @@ jobs:
             run:
                 working-directory: ./drumline-lib
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - uses: actions/setup-node@v4
               with:
                   node-version-file: '.node-version'
@@ -41,7 +41,7 @@ jobs:
             run:
                 working-directory: ./drumline-server
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - uses: actions/setup-node@v4
               with:
                   node-version-file: '.node-version'
@@ -64,7 +64,7 @@ jobs:
             run:
                 working-directory: ./drumline-worker
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - uses: actions/setup-node@v4
               with:
                   node-version-file: '.node-version'
@@ -87,7 +87,7 @@ jobs:
             run:
                 working-directory: ./drumline-client
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             - uses: actions/setup-node@v4
               with:
                   node-version-file: '.node-version'

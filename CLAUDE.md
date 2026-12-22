@@ -51,18 +51,20 @@ Run in this order. All of it is green as of December 2026 (Node 24.24, npm 11.21
 ```sh
 cd drumline-lib    && npm run lint && npx tsc --noEmit && npm test && npm run build
 cd drumline-server && npm run lint && npx tsc --noEmit && npm run build
-cd drumline-client && npm run lint && npm run check && npm run build && npx playwright test
+cd drumline-client && npm run lint && npm run check && npm run test:unit && npm run build && npx playwright test
 ```
 
-The Playwright test needs a browser once: `npx playwright install chromium`.
+The Playwright test needs a browser once: `npx playwright install chromium-headless-shell`.
 
-- Only automated tests: `drumline-lib/lib/puzzle.test.js` (vitest) and one Playwright
-  smoke test in `drumline-client/tests/test.js` (its config runs `npm run build && npm run
-  preview` itself). `drumline-client/tests/*.input` are sample puzzle texts, not used by
+- Automated tests: vitest in `drumline-lib/lib/*.test.js` and in
+  `drumline-client/src/lib/network/networked_game_state.test.ts` (sync, with a fake WebSocket),
+  and Playwright in `drumline-client/tests/` with the server mocked (its config runs
+  `npm run build && npm run preview` itself). The server has none. `drumline-client/tests/*.input` are sample puzzle texts, not used by
   automated tests; only `puzzle-1.input` parses.
 - The client's Svelte components use Svelte 4 syntax (`export let`, `$:`, `on:click`),
   compiled by Svelte 5 in legacy mode. `svelte-spa-router` is held at 4.x: 5.x needs runes.
-- No CI runs lint or tests. The Pages workflow only builds the client (installing just lib
+- CI (`.github/workflows/ci.yml`) runs all of the above on pull requests and on `main`, on
+  GitHub only: agent branches don't reach it before landing. The Pages workflow only builds the client (installing just lib
   and client) on pushes to `main` that touch `drumline-lib/**` or `drumline-client/**`.
 - The server needs a Redis at `REDIS_URL` (default `redis://localhost:6379`) to start.
   `npm run dev` in the server runs rollup watch plus `node --watch`.
@@ -100,9 +102,12 @@ The Playwright test needs a browser once: `npx playwright install chromium`.
 - **Client state** (`drumline-client/src/lib/network/networked_game_state.ts`): keeps the
   server-confirmed `GameState` plus a `_pending_actions` list, re-applies pending actions on
   top of each server update, and matches echoes against pending actions with
-  `areActionsEqual` (where `change_count` -1 matches anything). It persists
+  `areActionsEqual` (where `change_count` -1 matches anything). It checks `isActionInBounds`
+  before sending, because an action that the server drops is never echoed and would stay
+  first in `_pending_actions` for good. It persists
   `{game_state_json, pending_actions, server_update_count}` to localStorage under
-  `drumline-game-state-<id>`. A `change_count` gap throws and stops sync (see TODO.md).
+  `drumline-game-state-<id>`. A `change_count` gap drops the local copy and rejoins from the
+  start on a new connection (`_resync`).
 - **Server env**: `PORT`, `REDIS_URL`, `CORS_ALLOW_URL`, `SECRET_PUZZLE_ID_SALT`,
   `ADMIN_USER_UUIDS` (comma/space separated private ids that may list all puzzles).
   Defaults live in `drumline-server/src/secrets.ts`.

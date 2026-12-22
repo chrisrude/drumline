@@ -9,9 +9,9 @@ Later additions are noted with their date.
 - [x] [ME] Watch the Pages workflow run on `main` and check drumline.rudesoftware.net.
       (Dec 2026: dropped. That name no longer resolves, and the site is moving to
       drumline.rud3.net on a Cloudflare Worker, which replaces GitHub Pages.)
-- [ ] [ME] Hosting moves from Railway (down) to one Cloudflare Worker with Durable Objects, at
-      drumline.rud3.net; plan in `HOSTING.md`. Confirm or change the defaults in its "Open
-      questions" -- pass: each has an answer; unblocks: the puzzle id format and the deploy.
+- [x] [ME] Hosting moves from Railway (down) to one Cloudflare Worker with Durable Objects, at
+      drumline.rud3.net; plan in `HOSTING.md`. Confirm or change the defaults in its open
+      questions. (Dec 2026: confirmed; see its "Decided".)
 - [x] [ME] Dependabot alerts: once the `agent/dependabot` branch (ESLint 10) lands, check
       that the glob and minimatch alerts close in all three lockfiles, along with the
       cross-spawn one (CVE-2026-137197). Then dismiss the five left in
@@ -27,13 +27,14 @@ Later additions are noted with their date.
       `author_uuid`, so re-posting the same clue text from a different user overwrites the
       author and lets that user delete it. Use `hSetNX` for the author field (or key puzzles
       by author) and decide what a second "create" of an existing puzzle should return.
-- [ ] **Client sync breaks permanently on a `change_count` gap.** `_on_server_data` throws
+- [x] **Client sync breaks permanently on a `change_count` gap.** `_on_server_data` throws
       if `server_update_count + 1 !== action.change_count`. Instead, drop local state and
-      re-join with `change_count: -1` to resync.
+      re-join with `change_count: -1` to resync. (Dec 2026: done, on a new connection.)
 - [ ] **Validate action bounds on the server** before storing/echoing: `row`/`col` inside
       the grid, `index` inside the row/band count, segment indices inside the group. An
       out-of-range action from one client currently throws inside every other client's
-      `apply()`.
+      `apply()`. (Dec 2026: `isActionInBounds` in the lib does the check, and the client uses
+      it on what it sends, receives and loads. The new server still has to.)
 - [ ] (Dec 2026) **The server echoes actions it did not store.** `add_solve_action` skips
       any action whose `change_count` is not -1, but `on_puzzle_action_message` echoes it to
       every client anyway, with the client's `change_count`. One client can make others
@@ -49,9 +50,14 @@ Later additions are noted with their date.
       `POST /puzzles`.
 - [ ] **Private id in a GET URL**: `GET /puzzles/list/:user_uuid` puts the private uuid in
       request logs. Move it to a header or POST body (noted as `todo` in `puzzle-crud.ts`).
-- [ ] `GameState.applyGridAction` and `getAnswerSegments` do not bounds-check the incoming
+- [x] `GameState.applyGridAction` and `getAnswerSegments` do not bounds-check the incoming
       coordinates on the client side either; a bad stored action in localStorage makes
-      the page throw on load.
+      the page throw on load. (Dec 2026: the client checks actions before applying them, and
+      starts afresh from the server if the saved state is unusable.)
+- [ ] (Dec 2026) **A reconnect can store an action twice.** The client re-sends its unconfirmed
+      actions as soon as it reconnects, before the backfill can show that the server already
+      has them. If someone else changed that cell in between, their letter is overwritten.
+      Give each action an id from the client, and have the new server ignore repeats.
 - [ ] Deleting a puzzle leaves `solve:<id>:actions` behind, and solves never expire
       (`drumline-server/cron/todo` mentions this). Add TTLs or a cleanup job.
 - [ ] `list_puzzles` uses Redis `KEYS puzzle:*` plus one round trip per key. Keep a set
@@ -106,15 +112,15 @@ Later additions are noted with their date.
 
 ## Tests and CI
 
-- [ ] Add a CI workflow that runs lib tests, `eslint`, `tsc`, and `svelte-check` on pull
-      requests. Nothing runs them today.
-- [ ] Unit tests are missing for the parts that matter most: `cell_attributes`
-      (band/row traversal, corners, center handling), `AnswerSegments` overlap logic,
-      `stringToAction`/`areActionsEqual` round-trips, `clue_parser` edge cases (blank lines,
-      continuation lines, wrong row count), client `cursor.ts` and `word_grouping.ts`.
+- [x] Add a CI workflow that runs lib tests, `eslint`, `tsc`, and `svelte-check` on pull
+      requests. (Dec 2026: `.github/workflows/ci.yml`, which also runs the client's tests.)
+- [ ] Unit tests are missing for `clue_parser` edge cases (blank lines, continuation lines,
+      wrong row count), and for the client's `cursor.ts` and `word_grouping.ts`. (Dec 2026:
+      added for `cell_attributes`, `game_state`, `game_actions` and the client's sync.)
 - [ ] Server: an integration test around `EchoServer` + `SolveRedisClient` using an
       in-memory store or `redis-memory-server`.
-- [ ] The Playwright test only checks the landing page heading.
+- [x] The Playwright test only checks the landing page heading. (Dec 2026: `solve.test.ts`
+      types into a puzzle and resyncs, with the server mocked.)
 - [x] The Pages workflow runs the root `npm ci`, whose `postinstall` also installs the
       server. Install only `drumline-lib` there. (Dec 2026.)
 - [ ] (Dec 2026) `drumline-client/tests/puzzle-37.input` and `puzzle-66.input` do not parse

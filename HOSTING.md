@@ -80,9 +80,13 @@ drumline-worker/            new package, replaces drumline-server
     `/api/solves/<solve_id>/ws`. Today every client connects to one URL and names the solve
     in its first message (`joinPuzzle`), but the Worker has to pick the Durable Object
     before any message arrives. The room checks that `joinPuzzle` names the same solve.
-  - It resyncs on a `change_count` gap instead of throwing (TODO.md, Correctness). The move
-    makes this necessary: once deleting a puzzle clears its room, a browser with that solve
-    saved rejoins with an old count, and the next action would stop its sync for good.
+  - It resyncs on a `change_count` gap instead of throwing (done). The move makes this
+    necessary: once a room can be cleared, a browser with that solve saved rejoins with an
+    old count, and the next action would have stopped its sync for good.
+- **The server drops actions that fail `isActionInBounds`.** The client runs the same check
+  before sending, because it waits for the echo of each action it sends: one dropped action
+  would hold up its queue. Any other reason to drop a client's action (the rate limit, the
+  cap on stored actions) must therefore close the socket, not ignore the message.
 - **Secrets** (`SECRET_PUZZLE_ID_SALT`, `ADMIN_USER_UUIDS`) are set with
   `wrangler secret put`, and locally in `.dev.vars` (gitignored).
 - **Routing:** `run_worker_first: ["/api/*"]`, and
@@ -95,6 +99,19 @@ drumline-worker/            new package, replaces drumline-server
   isn't logged, and Workers Logs would keep every URL, with its puzzle id.
 - Use only Workers and Durable Objects with SQLite: no KV, D1 or Queues, which workerd
   marks experimental. That keeps the self-host path open.
+
+### Clearing solves
+
+Solves are kept until their puzzle is deleted, or an admin clears them by hand. The rooms
+can't be listed from inside the Worker, but every room belongs to a puzzle, so `PuzzleStore`
+is the list. An admin request (the uuid in the JSON body, checked against `ADMIN_USER_UUIDS`)
+clears one solve, or every solve with no activity for a given number of days; the room
+records when it was last used.
+
+A browser may still have a cleared solve saved, with a higher count than the room now has.
+The room should notice this at `joinPuzzle` and tell the client to start again, for example
+with its own WebSocket close code; otherwise the browser shows the old letters until someone
+makes a move.
 
 ### Cost and abuse
 
@@ -164,14 +181,9 @@ or the reverse proxy.
 
 ## Steps
 
-1. **Before the Worker**, in the code that survives the move (each is a TODO.md item):
-   - a CI workflow: lint, type check and tests for each package;
-   - the action bounds check in `drumline-lib`, used by the server and by the client when it
-     loads saved state;
-   - the client's resync on a `change_count` gap;
-   - unit tests for the protocol and game state (`stringToAction`, `areActionsEqual`,
-     `GameState`, `cell_attributes`), which the port relies on;
-   - Node 24, so that the new package starts on it.
+1. **Before the Worker** (done, Dec 2026), in the code that survives the move: a CI workflow,
+   `isActionInBounds` in `drumline-lib`, the client's resync on a `change_count` gap, tests
+   for the protocol, game state and client sync, and Node 24.
 2. **Prototype** `drumline-worker` alongside `drumline-server`: Worker, both Durable
    Objects, client served from assets, the client's new URLs. Check it with `wrangler dev`
    and the two-browser checks used in December 2026.
@@ -187,15 +199,12 @@ or the reverse proxy.
    exist only for Railway), the GitHub Pages site with its workflow and `static/CNAME`, and
    the Railway notes in CLAUDE.md.
 
-## Open questions
+## Decided (Chris, 22 Dec 2026)
 
-Each has a default, which is what gets built unless Chris says otherwise:
-
-- Deploy by hand, or from CI? Default: by hand, as onp and brontitall do.
-- Shorten puzzle ids to 13 emoji? Default: yes. It can't be changed after launch without
-  breaking links.
-- A staging Worker? Default: no; `wrangler dev` runs the same code with local storage.
-- Should unused solves expire? Default: no; they are small, and deleting a puzzle deletes its
-  solve.
+- **Deploy by hand**, as onp and brontitall do. CI only checks.
+- **Puzzle ids are 13 emoji** (128 bits). This can't change after launch without breaking
+  links.
+- **No staging Worker**; `wrangler dev` runs the same code with local storage.
+- **Solves don't expire, but an admin can clear them** (see "Clearing solves").
 - Private solves (TODO.md, Product) are not in this move, but the solve id stays separate
   from the puzzle id in the new API, so that they can be added later.

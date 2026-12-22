@@ -1,5 +1,6 @@
 export {
     GAME_ACTIONS,
+    WS_CLOSE_RESYNC,
     actionToString,
     areActionsEqual,
     clear,
@@ -8,6 +9,7 @@ export {
     joinPuzzle,
     leavePuzzle,
     markSegment,
+    newActionId,
     removeCursor,
     set,
     stringToAction
@@ -30,6 +32,7 @@ export type {
     SetActionType,
     SolveIdActionType
 };
+import { v4 as uuidv4 } from 'uuid';
 import type { ClueListIdentifier } from './puzzle';
 import { validateProperties } from './validation';
 
@@ -55,11 +58,21 @@ const GAME_ACTIONS = [
     'clearSegment'
 ] as const;
 
+// The server closes a WebSocket with this code to say that the client's copy of
+// the solve is out of date, and it should drop it and join again from the start.
+const WS_CLOSE_RESYNC = 4001;
+
+const newActionId = (): string => uuidv4();
+
 type GameActionKinds = (typeof GAME_ACTIONS)[number];
 type GameActionType = {
     action: GameActionKinds;
     user_id: string;
     change_count: number;
+
+    // Set by the client on each action that the server will store, so that the
+    // server can tell when it is sent the same one twice.
+    action_id?: string;
 };
 
 type CreatePuzzleActionType = GameActionType & {
@@ -74,6 +87,11 @@ type SolveIdActionType = GameActionType & {
 
 type JoinPuzzleActionType = SolveIdActionType & {
     action: 'joinPuzzle';
+
+    // The action_id of the last action that the client has, whose number is
+    // change_count.  If the server has another action there, then the solve was
+    // cleared, and the client's copy is of the old one.
+    last_action_id?: string;
 };
 
 type LeavePuzzleActionType = GameActionType & {
@@ -187,12 +205,18 @@ function clearSegment(clue_list: ClueListIdentifier, idx_cell: number): ClearSeg
     };
 }
 
-function joinPuzzle(solve_id: string, known_action_count: number): JoinPuzzleActionType {
+// known_change_count is the number of the last action which the client has, or -1
+function joinPuzzle(
+    solve_id: string,
+    known_change_count: number,
+    last_action_id?: string
+): JoinPuzzleActionType {
     return {
         action: 'joinPuzzle',
         user_id: '',
-        change_count: known_action_count,
-        solve_id
+        change_count: known_change_count,
+        solve_id,
+        ...(last_action_id === undefined ? {} : { last_action_id })
     };
 }
 
@@ -248,6 +272,12 @@ function stringToAction(str: string): GameActions {
     strProperties.push('user_id');
     numProperties.push('change_count');
 
+    for (const optional of ['action_id', 'last_action_id']) {
+        if (obj[optional] !== undefined) {
+            strProperties.push(optional);
+        }
+    }
+
     validateProperties(obj, numProperties, strProperties);
 
     // check "kind" enumeration if it should exist
@@ -268,6 +298,9 @@ function areActionsEqual(a: GameActions, b: GameActions): boolean {
         return false;
     }
     if (a.action !== b.action) {
+        return false;
+    }
+    if (a.action_id !== b.action_id) {
         return false;
     }
     if (a.change_count !== b.change_count) {

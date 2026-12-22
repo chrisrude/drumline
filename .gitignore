@@ -17,3 +17,7 @@ drumline-client/playwright-report
 
 # setup-env.sh
 /.venv
+
+# drumline-worker: local state and secrets
+.wrangler
+.dev.vars

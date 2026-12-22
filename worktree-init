@@ -2,7 +2,8 @@
 #
 # worktree-init: the one-time setup of a drumline checkout. It installs Node.js and the npm packages into the
 # checkout (setup-env.sh), builds drumline-lib, which the other packages import from its dist/, and installs
-# the browser that the Playwright tests use, which is shared by every checkout. Safe to rerun.
+# the browser that the Playwright tests use, which is shared by every checkout. It also gives the Worker
+# settings for development, unless it has some. Safe to rerun.
 #
 # Usage:
 #   ./worktree-init          set up
@@ -11,7 +12,7 @@
 # Exits 0 when the checkout can be built, with a warning if the browser tests can't run; 1 when it can't.
 set -euo pipefail
 
-usage() { sed -n '7,9s/^# \{0,1\}//p' "$0"; }
+usage() { sed -n '8,10s/^# \{0,1\}//p' "$0"; }
 case "${1:-}" in
     "") ;;
     -h | --help) usage; exit 0 ;;
@@ -44,6 +45,14 @@ ok "Node.js $(node --version) and npm $(npm --version) in .venv, and each packag
 step "drumline-lib"
 (cd drumline-lib && npm run build --silent) || fail "couldn't build drumline-lib"
 ok "built, in drumline-lib/dist: build it again after changing it"
+
+step "drumline-worker's settings for development"
+if [[ -e drumline-worker/.dev.vars ]]; then
+    ok "drumline-worker/.dev.vars, left as it is"
+else
+    cp drumline-worker/.dev.vars.example drumline-worker/.dev.vars
+    ok "drumline-worker/.dev.vars, from .dev.vars.example"
+fi
 
 step "The Playwright tests' browser"
 if (cd drumline-client && npx playwright install chromium-headless-shell); then

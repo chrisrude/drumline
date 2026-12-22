@@ -13,7 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-packages=(drumline-lib drumline-server drumline-client)
+packages=(drumline-lib drumline-server drumline-worker drumline-client)
 
 made_from() { cat setup-env.sh "$@" | git hash-object --stdin; }
 current() { # the folder, then the files it's made from

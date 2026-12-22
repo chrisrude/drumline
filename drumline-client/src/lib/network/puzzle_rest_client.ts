@@ -9,7 +9,7 @@ const HEADERS: HeadersInit = {
 
 //////
 
-// app.get('/puzzles', this.list_puzzles);
+// POST /api/puzzles/list
 // 200 - ok
 // res.send({
 //     result: 'OK',
@@ -20,10 +20,12 @@ type PuzzleListResponse = {
     puzzle_list: PuzzleListInfo[];
 };
 const puzzles_list = async (user_id: UserId, base_url?: string): Promise<PuzzleListInfo[]> => {
-    const url = (base_url ?? '') + `/puzzles/list/${user_id.private_uuid}`;
+    // a POST, so that the private uuid isn't in the url
+    const url = (base_url ?? '') + '/puzzles/list';
     const response = await fetch(url, {
-        method: 'GET',
-        headers: HEADERS
+        method: 'POST',
+        headers: HEADERS,
+        body: JSON.stringify({ private_uuid: user_id.private_uuid })
     });
     if (!response.ok) {
         throw new Error(`list: ${response.status} ${response.statusText}`);
@@ -37,10 +39,10 @@ const puzzles_list = async (user_id: UserId, base_url?: string): Promise<PuzzleL
 //   input_text: string
 //   private_uuid: string
 //
-// app.post('/puzzles', this.create_puzzle);
-// 201 - ok with body & location header
+// POST /api/puzzles
+// 201 - ok
 // 400 - bad input
-// 401 - not logged in
+// 429 - too many new puzzles; try later
 //
 // body is json, {input_text: string}
 // res.send({
@@ -67,7 +69,7 @@ const puzzles_create = async (
     return (await response.json()).puzzle_id;
 };
 
-// app.get('/puzzles/:id', this.read_puzzle);
+// GET /api/puzzles/:id
 // 200 - ok
 // 404 - not found
 // res.send({
@@ -75,7 +77,7 @@ const puzzles_create = async (
 //     puzzle: puzzle
 // });
 const puzzles_read = async (id: string, base_url?: string): Promise<Puzzle> => {
-    const url = (base_url ?? '') + `/puzzles/${id}`;
+    const url = (base_url ?? '') + `/puzzles/${encodeURIComponent(id)}`;
     const response = await fetch(url, {
         method: 'GET',
         headers: HEADERS
@@ -88,15 +90,15 @@ const puzzles_read = async (id: string, base_url?: string): Promise<Puzzle> => {
     return puzzle;
 };
 
-// app.delete('/puzzles/:id', this.delete_puzzle);
+// DELETE /api/puzzles/:id
 // 200 - ok
 // 401 - not logged in
-// 401 - not owner of puzzle / puzzle doesn't exist
+// 404 - not owner of puzzle / puzzle doesn't exist
 // res.send({
 //     result: 'OK'
 // });
 const puzzles_delete = async (id: string, user_id: UserId, base_url?: string): Promise<void> => {
-    const url = (base_url ?? '') + `/puzzles/${id}`;
+    const url = (base_url ?? '') + `/puzzles/${encodeURIComponent(id)}`;
     const response = await fetch(url, {
         method: 'DELETE',
         headers: HEADERS,

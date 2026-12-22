@@ -85,6 +85,23 @@ describe.each(Object.entries(EXAMPLES))('%s', (_name, [action, others]) => {
     });
 });
 
+describe('action ids', () => {
+    it('are part of what makes two actions the same', () => {
+        const a = { ...clear(AT), action_id: 'a' };
+        expect(areActionsEqual(a, { ...a })).toBe(true);
+        expect(areActionsEqual(a, { ...a, action_id: 'b' })).toBe(false);
+        expect(areActionsEqual(a, clear(AT))).toBe(false);
+    });
+    it('are optional, but must be strings', () => {
+        const action = { ...clear(AT), action_id: 'a' };
+        expect(stringToAction(actionToString(action))).toEqual(action);
+        expect(() => stringToAction(JSON.stringify({ ...action, action_id: 1 }))).toThrow();
+        const join = joinPuzzle('solve', 3, 'a');
+        expect(stringToAction(actionToString(join))).toEqual(join);
+        expect(() => stringToAction(JSON.stringify({ ...join, last_action_id: 1 }))).toThrow();
+    });
+});
+
 describe('stringToAction', () => {
     it('rejects anything which is not a known action', () => {
         for (const bad of ['', 'null', '1', '[]', '{}', '{"action":"explode"}', '{"action":1}']) {

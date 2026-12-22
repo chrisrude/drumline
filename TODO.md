@@ -12,13 +12,14 @@ Later additions are noted with their date.
 - [ ] [ME] Hosting moves from Railway (down) to one Cloudflare Worker with Durable Objects;
       plan in `HOSTING.md`. Before deploying: is `rudesoftware.net` DNS on Cloudflare, and
       deploy by hand or from CI? (HOSTING.md, open questions.)
-- [ ] [ME] Dependabot alerts: once the `agent/dependabot` branch (ESLint 10) lands, check
+- [x] [ME] Dependabot alerts: once the `agent/dependabot` branch (ESLint 10) lands, check
       that the glob and minimatch alerts close in all three lockfiles, along with the
       cross-spawn one (CVE-2026-137197). Then dismiss the five left in
       `drumline-client/package-lock.json` as "vulnerable code is not actually used": the four
       SvelteKit 2 advisories (GHSA-3r8g-jcqq-3p5j, GHSA-6cf5-gc4q-fm3x, GHSA-pfhg-q3qv-9q6r,
       GHSA-27mw-82g8-phjj) and cookie (GHSA-pxg6-pf52-xh8x); see Tooling.
-      -- pass: no open Dependabot alerts.
+      -- pass: no open Dependabot alerts. (Dec 2026: done; the five are dismissed and
+      Dependabot is clean.)
 
 ## Correctness and security
 
@@ -142,7 +143,8 @@ Later additions are noted with their date.
       remote functions, prerendered `cache-control`). None of those features are used by
       this static SPA, but scanners will keep flagging them. Kit 3 needs TypeScript 6,
       moves config into the Vite plugin and renames `$lib` to `#lib`
-      (`npx sv migrate sveltekit-3`).
+      (`npx sv migrate sveltekit-3`). The current Kit 2 and cookie alerts are dismissed in
+      Dependabot as unused code (Dec 2026); any new Kit 2 advisory shows up as a new alert.
 - [ ] (Dec 2026) The client runs on Svelte 5 in legacy (Svelte 4 syntax) mode. Migrating to
       runes would allow `svelte-spa-router` 5 (which drops the `params` store) and is the
       natural way to replace the `ClueGrid.svelte` reactivity hacks (see Code health).

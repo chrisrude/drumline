@@ -48,6 +48,11 @@ class ExponentialBackoffFactor {
 }
 const RECONNECT_TIMEOUT_UNIT_MS: number = 100;
 
+// a connection which lasts at least this long was a good one, so the next
+// reconnect starts again from a short delay.  Without this, a server which
+// accepts connections and then drops them would be hit at full speed.
+const STABLE_CONNECTION_MS: number = 10_000;
+
 type WSClientStatus = 'connecting' | 'connected' | 'disconnected' | 'reconnecting';
 
 type WSClientEventType = WSClientStatus | 'data';
@@ -68,6 +73,7 @@ class ReconnectWsClient {
     readonly factor: ExponentialBackoffFactor;
 
     close_forever: boolean;
+    connected_at_ms: number | null;
     reconnect_timeout: SetTimeoutType | null;
 
     ws: WebSocket | null;
@@ -77,6 +83,7 @@ class ReconnectWsClient {
         this.connection_state = 'disconnected';
         this.factor = new ExponentialBackoffFactor(0, 10);
         this.close_forever = false;
+        this.connected_at_ms = null;
         this.reconnect_timeout = null;
         this.ws = null;
     }
@@ -109,28 +116,44 @@ class ReconnectWsClient {
         if (this.ws !== null) {
             return;
         }
-        this.ws = new WebSocket(WS_BASE_URL);
+        const ws = new WebSocket(WS_BASE_URL);
+        this.ws = ws;
 
-        this.ws.addEventListener('open', () => {
+        // once we've moved on from a socket, ignore its events.  Its 'close'
+        // can arrive after we've already opened the next one.
+        ws.addEventListener('open', () => {
+            if (this.ws !== ws) {
+                return;
+            }
             this.clear_timeout();
-            this.factor.reset();
+            this.connected_at_ms = Date.now();
             this._set_status('connected');
         });
-        this.ws.addEventListener('message', (message: MessageEvent) => {
+        ws.addEventListener('message', (message: MessageEvent) => {
+            if (this.ws !== ws) {
+                return;
+            }
             this._fire_callback({
                 type: 'data',
                 message: message.data
             });
         });
-        this.ws.addEventListener('close', () => {
-            this._close_internal();
-            if (this.close_forever) {
-                this._set_status('disconnected');
+        ws.addEventListener('close', () => {
+            if (this.ws !== ws) {
                 return;
             }
-            this.schedule_reconnect();
-            this._set_status('reconnecting');
+            this.reconnect();
         });
+    };
+
+    // drop the current connection, if any, and open a new one after a delay
+    reconnect = () => {
+        this._close_internal();
+        if (this.close_forever) {
+            return;
+        }
+        this.schedule_reconnect();
+        this._set_status('reconnecting');
     };
 
     clear_timeout = () => {
@@ -144,10 +167,18 @@ class ReconnectWsClient {
     close = () => {
         this.close_forever = true;
         this._close_internal();
+        this._set_status('disconnected');
     };
 
     _close_internal = () => {
         this.clear_timeout();
+        if (
+            this.connected_at_ms !== null &&
+            Date.now() - this.connected_at_ms >= STABLE_CONNECTION_MS
+        ) {
+            this.factor.reset();
+        }
+        this.connected_at_ms = null;
         if (this.ws === null) {
             return;
         }

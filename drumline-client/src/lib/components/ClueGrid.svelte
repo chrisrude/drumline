@@ -290,6 +290,10 @@
                 break;
             default:
                 if (event.key.length === 1) {
+                    if (attributesAtCursor().is_center) {
+                        // the cursor can cross the center, but no letter goes there
+                        break;
+                    }
                     const action = set(
                         {
                             row: cursorLocation[0],

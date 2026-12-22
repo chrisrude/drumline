@@ -1,3 +1,4 @@
+export * from './lib/action_bounds';
 export * from './lib/cell_attributes';
 export {
     BAND_IDENTIFIERS,

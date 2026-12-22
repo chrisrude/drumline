@@ -14,8 +14,8 @@
     },
     "homepage": "https://github.com/chrisrude/drumline#readme",
     "engines": {
-        "npm": ">=10",
-        "node": ">=22"
+        "npm": ">=11",
+        "node": ">=24"
     },
     "scripts": {
         "postinstall": "cd drumline-lib; npm install; cd ../drumline-server; npm install",

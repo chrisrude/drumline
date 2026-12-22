@@ -18,18 +18,16 @@ It is three separate npm packages in one repo. It is **not** an npm workspace.
 The root `package.json` exists only for Railway: `postinstall` installs lib and server,
 `build` builds both, `start` runs `drumline-server/dist/index.mjs`.
 Railway is down and being dropped: the server is moving to a Cloudflare Worker with Durable
-Objects, which will also serve the client. See `HOSTING.md` for the plan and its dev setup.
+Objects, which will also serve the client, at drumline.rud3.net. See `HOSTING.md` for the
+plan and its dev setup.
 
 ## Toolchain and gotchas
 
-- Node 22 (`.nvmrc`; `engines` is `node >=22`, `npm >=10`; `engine-strict=true` in the
-  root `.npmrc`). Use the npm that ships with Node 22 (npm 10). In the agent VM,
-  `/usr/bin/node` is 22 but `/usr/bin/npm` is Debian's npm 9.2: run npm through mise
-  instead, e.g. `mise exec node@22 -- npm ci`.
-- npm 10 **symlinks** `file:` dependencies, so `node_modules/@chrisrude/drumline-lib` in the
-  server and client is a link to `../drumline-lib`. npm 9.0–9.3 copied them instead and
-  rewrote the lockfiles; if you see a copied lib, reinstall with npm 10 and delete
-  `node_modules/.vite` in the client.
+- Node 24 (`.nvmrc`; `engines` is `node >=24`, `npm >=11`; `engine-strict=true` in the
+  root `.npmrc`), with the npm 11 that ships with it. The agent VM's own `node` and `npm`
+  are these.
+- npm **symlinks** `file:` dependencies, so `node_modules/@chrisrude/drumline-lib` in the
+  server and client is a link to `../drumline-lib`.
 - `@chrisrude/drumline-lib` is not published to npm. Both consumers depend on
   `file:../drumline-lib` and import from `dist/`, so **build the lib first** after any lib change:
   `cd drumline-lib && npm run build`.
@@ -48,23 +46,25 @@ Objects, which will also serve the client. See `HOSTING.md` for the plan and its
 
 ## Verify a change
 
-Run in this order. All of it is green as of December 2026 (Node 22.24, npm 10.9).
+Run in this order. All of it is green as of December 2026 (Node 24.24, npm 11.21).
 
 ```sh
 cd drumline-lib    && npm run lint && npx tsc --noEmit && npm test && npm run build
 cd drumline-server && npm run lint && npx tsc --noEmit && npm run build
-cd drumline-client && npm run lint && npm run check && npm run build && npx playwright test
+cd drumline-client && npm run lint && npm run check && npm run test:unit && npm run build && npx playwright test
 ```
 
-The Playwright test needs a browser once: `npx playwright install chromium`.
+The Playwright test needs a browser once: `npx playwright install chromium-headless-shell`.
 
-- Only automated tests: `drumline-lib/lib/puzzle.test.js` (vitest) and one Playwright
-  smoke test in `drumline-client/tests/test.js` (its config runs `npm run build && npm run
-  preview` itself). `drumline-client/tests/*.input` are sample puzzle texts, not used by
+- Automated tests: vitest in `drumline-lib/lib/*.test.js` and in
+  `drumline-client/src/lib/network/networked_game_state.test.ts` (sync, with a fake WebSocket),
+  and Playwright in `drumline-client/tests/` with the server mocked (its config runs
+  `npm run build && npm run preview` itself). The server has none. `drumline-client/tests/*.input` are sample puzzle texts, not used by
   automated tests; only `puzzle-1.input` parses.
 - The client's Svelte components use Svelte 4 syntax (`export let`, `$:`, `on:click`),
   compiled by Svelte 5 in legacy mode. `svelte-spa-router` is held at 4.x: 5.x needs runes.
-- No CI runs lint or tests. The Pages workflow only builds the client (installing just lib
+- CI (`.github/workflows/ci.yml`) runs all of the above on pull requests and on `main`, on
+  GitHub only: agent branches don't reach it before landing. The Pages workflow only builds the client (installing just lib
   and client) on pushes to `main` that touch `drumline-lib/**` or `drumline-client/**`.
 - The server needs a Redis at `REDIS_URL` (default `redis://localhost:6379`) to start.
   `npm run dev` in the server runs rollup watch plus `node --watch`.
@@ -102,9 +102,12 @@ The Playwright test needs a browser once: `npx playwright install chromium`.
 - **Client state** (`drumline-client/src/lib/network/networked_game_state.ts`): keeps the
   server-confirmed `GameState` plus a `_pending_actions` list, re-applies pending actions on
   top of each server update, and matches echoes against pending actions with
-  `areActionsEqual` (where `change_count` -1 matches anything). It persists
+  `areActionsEqual` (where `change_count` -1 matches anything). It checks `isActionInBounds`
+  before sending, because an action that the server drops is never echoed and would stay
+  first in `_pending_actions` for good. It persists
   `{game_state_json, pending_actions, server_update_count}` to localStorage under
-  `drumline-game-state-<id>`. A `change_count` gap throws and stops sync (see TODO.md).
+  `drumline-game-state-<id>`. A `change_count` gap drops the local copy and rejoins from the
+  start on a new connection (`_resync`).
 - **Server env**: `PORT`, `REDIS_URL`, `CORS_ALLOW_URL`, `SECRET_PUZZLE_ID_SALT`,
   `ADMIN_USER_UUIDS` (comma/space separated private ids that may list all puzzles).
   Defaults live in `drumline-server/src/secrets.ts`.

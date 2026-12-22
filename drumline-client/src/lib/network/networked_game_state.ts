@@ -4,6 +4,7 @@ import {
     UserId,
     actionToString,
     areActionsEqual,
+    isActionInBounds,
     joinPuzzle,
     leavePuzzle,
     set_from_json_struct,
@@ -32,7 +33,7 @@ class NetworkedGameState extends GameState {
     _pending_actions: GameActions[];
 
     // the game state that the server has told us about
-    readonly _server_game_state: GameState;
+    _server_game_state: GameState;
 
     // count of actions we've received from the server
     _server_update_count: number;
@@ -57,6 +58,26 @@ class NetworkedGameState extends GameState {
         this._ws_client.set_callback(this._server_msg_callback);
     }
 
+    // restores what to_json() saved, or starts afresh if it can't be used.  Nothing
+    // but unsent actions is lost then, since the server sends us everything else.
+    static from_stored = (
+        size: number,
+        solve_id: string,
+        user_id: UserId,
+        stored: string | null
+    ): NetworkedGameState => {
+        if (stored) {
+            try {
+                const game_state = new NetworkedGameState(size, solve_id, user_id);
+                game_state.update_from_json(JSON.parse(stored));
+                return game_state;
+            } catch (e) {
+                console.warn('Ignoring unusable saved game state: ', e);
+            }
+        }
+        return new NetworkedGameState(size, solve_id, user_id);
+    };
+
     connect = (): void => {
         this._ws_client.connect();
     };
@@ -78,7 +99,14 @@ class NetworkedGameState extends GameState {
 
     update_from_json(storedGameState: StoredGameState) {
         set_from_json_struct(storedGameState.game_state_json, this._server_game_state);
-        this._pending_actions = [...storedGameState.pending_actions];
+        // the server drops invalid actions without a reply, so if we kept one here
+        // we would wait for its echo forever
+        this._pending_actions = storedGameState.pending_actions.filter((action) =>
+            isActionInBounds(stringToAction(actionToString(action)), this.size)
+        );
+        if (!Number.isInteger(storedGameState.server_update_count)) {
+            throw new Error('Invalid server_update_count');
+        }
         this._server_update_count = storedGameState.server_update_count;
 
         this.copy_from(this._server_game_state);
@@ -93,6 +121,10 @@ class NetworkedGameState extends GameState {
     apply_from_ui = (action: GameActions): void => {
         if (action.user_id !== '') {
             throw new Error('Cannot apply action with user_id');
+        }
+        if (!isActionInBounds(action, this.size)) {
+            // e.g. typing in the center cell.  The server would drop it too.
+            return;
         }
         // we expect that we have a game state, as the rest of the
         // app is asking us to update it.
@@ -148,14 +180,19 @@ class NetworkedGameState extends GameState {
         // not counted as server updates
         if (action.change_count !== -1) {
             if (this._server_update_count + 1 !== action.change_count) {
-                throw new Error(
-                    'Server update count mismatch: ' +
-                        this._server_update_count +
-                        ' ' +
-                        action.change_count
+                console.warn(
+                    'Server update count mismatch, resyncing: ',
+                    this._server_update_count,
+                    action.change_count
                 );
+                this._resync();
+                return;
             }
             this._server_update_count += 1;
+        }
+        if (!isActionInBounds(action, this.size)) {
+            console.warn('Ignoring invalid action from server');
+            return;
         }
         if (action.action === 'cursor' || action.action === 'removeCursor') {
             // ignore cursor updates about ourselves
@@ -173,7 +210,10 @@ class NetworkedGameState extends GameState {
         const was_pending = this._maybeCompletePendingAction(action);
         if (was_pending) {
             // we had already applied this action, so we don't need to
-            // apply it again.
+            // apply it again.  But do save that it's no longer pending, or else
+            // we'd send it again the next time the page loads, undoing whatever
+            // others did to that cell in the meantime.
+            storedGameState.set(this);
             return;
         }
 
@@ -181,8 +221,24 @@ class NetworkedGameState extends GameState {
         // 1. copy the server game state to our local game state
         // 2. re-apply all pending actions
         // 3. publish our new game state to storedGameState
-        this.copy_from(this._server_game_state);
+        this._publish_server_state();
+    };
 
+    // Our copy of the server's state is not what the server has: we missed an
+    // action, or the solve was cleared.  Forget it, and join again from the start.
+    //
+    // This uses a new connection so that actions already on their way to us
+    // can't be mixed up with the ones we get after joining.
+    _resync = () => {
+        this._server_game_state = new GameState(this.size, this._solve_id);
+        this._server_update_count = -1;
+        this._publish_server_state();
+        this._ws_client.reconnect();
+    };
+
+    // show the server's state, with our unconfirmed actions on top
+    _publish_server_state = () => {
+        this.copy_from(this._server_game_state);
         for (const pending_action of this._pending_actions) {
             this.apply(pending_action);
         }

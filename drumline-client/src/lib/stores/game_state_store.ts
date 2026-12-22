@@ -2,7 +2,7 @@ export { convert_params, getPuzzleInput, savePuzzleInput, storedGameState };
 export type { SolveParams };
 
 import { browser } from '$app/environment';
-import { NetworkedGameState, type StoredGameState } from '$lib/network/networked_game_state';
+import { NetworkedGameState } from '$lib/network/networked_game_state';
 import type { UserId } from '@chrisrude/drumline-lib';
 import { params } from 'svelte-spa-router';
 import { get, writable } from 'svelte/store';
@@ -65,14 +65,12 @@ const init_game_state = (
     if (!solveParams) {
         return null;
     }
-    const networked_game_state = new NetworkedGameState(solveParams.size, solveParams.id, user_id);
-
-    const key = fn_solve_key(solveParams.id);
-    const storedString = window.localStorage.getItem(key) ?? null;
-    if (storedString && storedString.length > 0) {
-        const storedJson: StoredGameState = JSON.parse(storedString);
-        networked_game_state.update_from_json(storedJson);
-    }
+    const networked_game_state = NetworkedGameState.from_stored(
+        solveParams.size,
+        solveParams.id,
+        user_id,
+        window.localStorage.getItem(fn_solve_key(solveParams.id))
+    );
     lastGameState = networked_game_state;
     return networked_game_state;
 };
